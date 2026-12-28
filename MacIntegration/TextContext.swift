@@ -35,8 +35,13 @@ struct TextContext {
             if diagnose { logger.notice("Focused element is not a supported non-secure text field") }
             return nil
         }
-        guard let range = selection(of: element), range.length >= 0, (allowSelection || range.length == 0), range.location >= 0 else {
-            if diagnose { logger.notice("Focused field selection unavailable or non-empty") }
+        guard let range = selection(of: element, diagnose: diagnose), range.length >= 0,
+              range.location >= 0, range.location <= Int.max - range.length else {
+            if diagnose { logger.notice("Focused field range unavailable or invalid") }
+            return nil
+        }
+        guard allowSelection || range.length == 0 else {
+            if diagnose { logger.notice("Focused field has a non-empty selection") }
             return nil
         }
         return TextContext(element: element, pid: app.processIdentifier, caret: range.location, selectionLength: range.length)
@@ -53,6 +58,17 @@ struct TextContext {
                   previous.unicodeScalars.allSatisfy({ !CharacterSet.alphanumerics.contains($0) && !"_-@./'".unicodeScalars.contains($0) }) else { return false }
         }
         return true
+    }
+
+    /// An explicit selection is eligible for manual correction if it is one word.
+    func selectedWord() -> (word: String, separator: String)? {
+        guard selectionLength > 0, selectionLength <= 65,
+              let selected = string(in: CFRange(location: caret, length: selectionLength)) else { return nil }
+        let separator = selected.hasSuffix(" ") ? " " : ""
+        let word = separator.isEmpty ? selected : String(selected.dropLast())
+        guard !word.isEmpty, word.utf16.count <= 64,
+              word.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) }) else { return nil }
+        return (word, separator)
     }
 
     /// Read at most one word and its boundary, on explicit correction only.
@@ -104,6 +120,12 @@ struct TextContext {
         if AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute as CFString, parameter, &result) == .success,
            let text = result as? String { return text }
 
+        // An explicitly selected range may be readable even in editors without
+        // AXStringForRange. Match its length before using the selected text.
+        if range.location == caret, range.length == selectionLength, selectionLength > 0,
+           let text = Self.attribute(element, kAXSelectedTextAttribute) as? String,
+           text.utf16.count == selectionLength { return text }
+
         // Small, bounded plain fields sometimes expose only AXValue.
         guard let count = Self.attribute(element, kAXNumberOfCharactersAttribute) as? Int,
               count <= 4096, count >= 0,
@@ -112,8 +134,24 @@ struct TextContext {
         return (value as NSString).substring(with: NSRange(location: range.location, length: range.length))
     }
 
-    private static func selection(of element: AXUIElement) -> CFRange? {
-        guard let raw = attribute(element, kAXSelectedTextRangeAttribute), CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
+    private static func selection(of element: AXUIElement, diagnose: Bool) -> CFRange? {
+        var raw: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &raw)
+        if status == .success, let raw, let range = decodeRange(raw) { return range }
+
+        // Text editors may expose the plural selection attribute instead.
+        var multiple: CFTypeRef?
+        let multipleStatus = AXUIElementCopyAttributeValue(element, kAXSelectedTextRangesAttribute as CFString, &multiple)
+        if multipleStatus == .success, let values = multiple as? [CFTypeRef],
+           values.count == 1, let range = decodeRange(values[0]) { return range }
+        if diagnose {
+            logger.notice("AX range attributes: single=\(status.rawValue, privacy: .public), multiple=\(multipleStatus.rawValue, privacy: .public)")
+        }
+        return nil
+    }
+
+    private static func decodeRange(_ raw: CFTypeRef) -> CFRange? {
+        guard CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
         let value = raw as! AXValue
         var range = CFRange()
         guard AXValueGetType(value) == .cfRange, AXValueGetValue(value, .cfRange, &range) else { return nil }

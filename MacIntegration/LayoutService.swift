@@ -9,6 +9,14 @@ struct LayoutService {
         let identifier: String
         let name: String
         let language: KeyboardLanguage?
+
+        var displayCode: String {
+            if let language { return language.rawValue }
+            if identifier == "com.apple.keylayout.Ukrainian-PC" || identifier == "com.apple.keylayout.Ukrainian" {
+                return "UK"
+            }
+            return "–"
+        }
     }
 
     func currentSource() -> Source? {

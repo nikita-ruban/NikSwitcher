@@ -16,6 +16,7 @@ final class AppController {
     var hasKeyboardAccess: Bool { accessibilityGranted && inputMonitoringGranted }
     private var sourceObserver: NSObjectProtocol?
     private(set) var sourceCode = "–"
+    private(set) var supportsCorrection = false
     private(set) var sourceName = "Unknown layout"
     private(set) var accessibilityGranted = false
     private(set) var inputMonitoringGranted = false
@@ -39,7 +40,8 @@ final class AppController {
 
     func refresh() {
         let source = layouts.currentSource()
-        sourceCode = source?.language?.rawValue ?? "–"
+        sourceCode = source?.displayCode ?? "–"
+        supportsCorrection = source?.language != nil
         sourceName = source?.name ?? "Unknown layout"
         let status = permissions.status()
         let previouslyGranted = hasKeyboardAccess

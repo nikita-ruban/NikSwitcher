@@ -161,7 +161,7 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
 
     private func statusSummary() -> String {
         if !controller.hasKeyboardAccess { return tr("● Требуется разрешение", "● Permission required") }
-        if controller.sourceCode == "–" { return tr("● Выберите EN или RU", "● Select EN or RU") }
+        if !controller.supportsCorrection { return tr("○ Исправление доступно для EN и RU", "○ Correction available for EN and RU") }
         if !controller.input.monitoring {
             if controller.input.status == "Keyboard monitor unavailable" {
                 return tr("○ Мониторинг недоступен", "○ Monitor unavailable")
@@ -175,6 +175,7 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
         case "Protected or unavailable input", "No verified editable field": return tr("○ Поле недоступно для исправления", "○ Field unavailable")
         case "Edit unconfirmed · check the field", "Layout change failed · check the field", "Layout change unconfirmed · check the field":
             return tr("! Проверьте текст", "! Check the text")
+        case "Select one supported word": return tr("○ Выделите одно слово", "○ Select one word")
         case "Correction skipped · context changed", "Undo no longer available", "Type a word in a supported text field first":
             return tr("○ Наберите слово для исправления", "○ Type a word to correct")
         default: return tr("● Готов к работе", "● Ready")

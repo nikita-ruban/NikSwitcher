@@ -61,7 +61,8 @@ final class InputCoordinator {
         reset()
         generation &+= 1
         let session = generation
-        let eventTap = KeyboardEventTap(shortcut: shortcut, onEvent: { [weak self] event in
+        let eventTap = KeyboardEventTap(shortcut: shortcut,
+                                        sourceSupported: layouts.currentSource()?.language != nil, onEvent: { [weak self] event in
             DispatchQueue.main.async { [weak self] in
                 guard self?.generation == session else { return }
                 self?.receive(event)
@@ -90,7 +91,9 @@ final class InputCoordinator {
     }
 
     func inputSourceChanged() {
-        let identifier = layouts.currentSource()?.identifier
+        let source = layouts.currentSource()
+        let identifier = source?.identifier
+        tap?.setSourceSupported(source?.language != nil)
         if !operation, identifier != activeSourceID {
             token.reset()
             pendingShortcut = false
@@ -174,9 +177,10 @@ final class InputCoordinator {
             token.invalidate(); return
         }
         // Confirm an accessible, non-secure editable field before retaining any keys.
-        guard let field = TextContext.focused(), field.pid == pid else {
+        guard let field = TextContext.focused(allowSelection: true), field.pid == pid else {
             token.invalidate(); trackedField = nil; return
         }
+        if field.selectionLength > 0 { token.reset() }
         if let trackedField, !field.sameField(as: trackedField) { token.reset() }
         trackedField = field
         if event.code == UInt16(kVK_Delete) { token.deleteLast(); return }
@@ -209,12 +213,12 @@ final class InputCoordinator {
             guard let self else { return }
             defer { self.operation = false }
             guard current(), !IsSecureEventInputEnabled(),
-                  let context = TextContext.focused(diagnose: true), self.observedPID == context.pid else {
+                  let context = TextContext.focused(allowSelection: true, diagnose: true), self.observedPID == context.pid else {
                 self.status = "No verified editable field"
                 return
             }
             if let previousUndo {
-                guard context.sameField(as: previousUndo.context), context.caret == previousUndo.context.caret,
+                guard context.selectionLength == 0, context.sameField(as: previousUndo.context), context.caret == previousUndo.context.caret,
                       source.identifier == previousUndo.targetSourceID,
                       let destination = self.layouts.source(identifier: previousUndo.originalSourceID),
                       context.containsSuffix(previousUndo.replacement, requiringWordBoundary: true) else {
@@ -222,6 +226,17 @@ final class InputCoordinator {
                 }
                 await self.apply(original: previousUndo.replacement, replacement: previousUndo.original,
                                  context: context, source: source, destination: destination, isUndo: true, isCurrent: current)
+            } else if context.selectionLength > 0 {
+                guard let visible = context.selectedWord(), let language = source.language,
+                      let destination = self.layouts.source(for: language.alternative),
+                      let converted = self.layouts.convertVisibleWord(visible.word, from: source, to: destination) else {
+                    self.status = "Select one supported word"
+                    return
+                }
+                self.logger.notice("Using explicitly selected word for manual correction")
+                await self.apply(original: visible.word + visible.separator,
+                                 replacement: converted + visible.separator, context: context,
+                                 source: source, destination: destination, isUndo: false, isCurrent: current)
             } else if let snapshot, snapshot.sourceID == source.identifier,
                       let originalField, context.sameField(as: originalField),
                       let language = source.language,

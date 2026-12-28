@@ -22,14 +22,24 @@ struct CorrectionExecutor {
     ) async -> Outcome {
         guard original.utf16.count <= 65, replacement.utf16.count <= 65,
               !original.isEmpty, !replacement.isEmpty,
-              let current = TextContext.focused(), current.sameField(as: context), current.caret == context.caret,
-              current.containsSuffix(original, requiringWordBoundary: true), isCurrent(),
+              let current = TextContext.focused(allowSelection: true), current.sameField(as: context),
+              current.caret == context.caret, current.selectionLength == context.selectionLength, isCurrent(),
               !IsSecureEventInputEnabled() else {
             logger.notice("Replacement refused: context or suffix changed")
             return .refused
         }
-        let location = context.caret - original.utf16.count
-        if !current.select(location: location, length: original.utf16.count) {
+        let location: Int
+        if current.selectionLength > 0 {
+            location = current.caret
+            guard current.matchesSelection(original, startingAt: location) else { return .refused }
+        } else {
+            guard current.containsSuffix(original, requiringWordBoundary: true) else {
+                logger.notice("Replacement refused: suffix does not match")
+                return .refused
+            }
+            location = current.caret - original.utf16.count
+        }
+        if current.selectionLength == 0, !current.select(location: location, length: original.utf16.count) {
             // Some editors provide a readable AX range but not a writable one.
             // A Shift-Left selection is non-destructive, and must verify before insertion.
             guard let selection = TextContext.focused(), selection.sameField(as: context),

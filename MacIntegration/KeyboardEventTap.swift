@@ -25,20 +25,29 @@ final class KeyboardEventTap: @unchecked Sendable {
     private var runLoop: CFRunLoop?
     private var port: CFMachPort?
     private var stopped = false
+    private var sourceSupported: Bool
     private let shortcut: CorrectionShortcut
     // Accessed only by the callback on the tap's run loop.
     private var shortcutKeyDown = false
     private let onEvent: @Sendable (Event) -> Void
     private let onStatus: @Sendable (Bool) -> Void
 
-    init(shortcut: CorrectionShortcut, onEvent: @escaping @Sendable (Event) -> Void,
+    init(shortcut: CorrectionShortcut, sourceSupported: Bool, onEvent: @escaping @Sendable (Event) -> Void,
          onStatus: @escaping @Sendable (Bool) -> Void) {
         self.shortcut = shortcut
+        self.sourceSupported = sourceSupported
         self.onEvent = onEvent
         self.onStatus = onStatus
     }
 
     var latestRevision: UInt64 { lock.withLock { revision } }
+
+    func setSourceSupported(_ supported: Bool) {
+        lock.withLock {
+            guard sourceSupported != supported else { return }
+            sourceSupported = supported
+        }
+    }
 
     func start() { Thread.detachNewThread { [self] in run() } }
 
@@ -119,6 +128,14 @@ final class KeyboardEventTap: @unchecked Sendable {
             return false
         }
         let code = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
+        if !lock.withLock({ sourceSupported }) {
+            // Complete the release of a swallowed hotkey if the source changed mid-press.
+            if type == .keyUp, shortcutKeyDown, code == shortcutKeyCode {
+                shortcutKeyDown = false
+                return true
+            }
+            return false
+        }
         if let shortcutKeyCode, code == shortcutKeyCode {
             if type == .keyDown {
                 if shortcutKeyDown { return true }
