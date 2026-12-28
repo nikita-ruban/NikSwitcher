@@ -46,7 +46,10 @@ public enum LayoutConverter {
         source: (PhysicalKey) -> String?, destination: (PhysicalKey) -> String?
     ) -> String? {
         guard !word.isEmpty, word.utf16.count <= 64,
-              word.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) }) else { return nil }
+              word.allSatisfy({
+                  $0.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) })
+                      || LanguageDetector.isLayoutPunctuation(String($0))
+              }) else { return nil }
 
         var mapping: [String: Set<String>] = [:]
         for key in candidates {

@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
+import InputCore
 import OSLog
 
 @MainActor
@@ -71,26 +72,36 @@ struct TextContext {
     func sameField(as other: TextContext) -> Bool { pid == other.pid && CFEqual(element, other.element) }
     func sameField(as field: TextFieldIdentity) -> Bool { pid == field.pid && CFEqual(element, field.element) }
 
-    /// The initial automatic mode is limited to tested editor field families.
-    /// In Chrome, require a web-area ancestor to exclude the omnibox.
+    /// Permit editable document and chat fields. Browser address bars and
+    /// code/terminal applications require a separate compatibility policy.
     static func supportsAutomaticCorrection(in field: TextFieldIdentity) -> Bool {
-        guard let role = attribute(field.element, kAXRoleAttribute) as? String else { return false }
+        guard let role = attribute(field.element, kAXRoleAttribute) as? String,
+              [kAXTextFieldRole, kAXTextAreaRole].contains(role) else { return false }
+        let excluded = ["com.apple.Terminal", "com.googlecode.iterm2", "com.apple.dt.Xcode",
+                        "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92"]
+        guard !excluded.contains(field.bundleIdentifier) else { return false }
+
         let editable = [kAXValueAttribute, kAXSelectedTextAttribute].contains { name in
             var settable: DarwinBoolean = false
             return AXUIElementIsAttributeSettable(field.element, name as CFString, &settable) == .success && settable.boolValue
         }
-        guard editable else { return false }
-        if field.bundleIdentifier == "com.apple.TextEdit" { return role == kAXTextAreaRole }
-        guard field.bundleIdentifier == "com.google.Chrome",
-              [kAXTextFieldRole, kAXTextAreaRole].contains(role) else { return false }
-        var ancestor = field.element
-        for _ in 0..<12 {
-            guard let raw = attribute(ancestor, kAXParentAttribute),
-                  CFGetTypeID(raw) == AXUIElementGetTypeID() else { return false }
-            ancestor = raw as! AXUIElement
-            if attribute(ancestor, kAXRoleAttribute) as? String == "AXWebArea" { return true }
+        let knownChat = ["com.openai.codex", "com.openai.chatgpt", "com.tdesktop.Telegram"].contains(field.bundleIdentifier)
+        guard editable || knownChat else { return false }
+
+        let browser = ["com.google.Chrome", "com.apple.Safari", "org.mozilla.firefox",
+                       "com.microsoft.edgemac", "com.brave.Browser"].contains(field.bundleIdentifier)
+        if browser {
+            // Require a web-area ancestor to exclude the omnibox and browser controls.
+            var ancestor = field.element
+            for _ in 0..<12 {
+                guard let raw = attribute(ancestor, kAXParentAttribute),
+                      CFGetTypeID(raw) == AXUIElementGetTypeID() else { return false }
+                ancestor = raw as! AXUIElement
+                if attribute(ancestor, kAXRoleAttribute) as? String == "AXWebArea" { return true }
+            }
+            return false
         }
-        return false
+        return role == kAXTextAreaRole || knownChat
     }
 
     func containsSuffix(_ text: String, requiringWordBoundary: Bool = false) -> Bool {
@@ -105,26 +116,32 @@ struct TextContext {
     }
 
     /// An explicit selection is eligible for manual correction if it is one word.
-    func selectedWord() -> (word: String, separator: String)? {
+    func selectedWord(allowLayoutPunctuation: Bool = false) -> (word: String, separator: String)? {
         guard selectionLength > 0, selectionLength <= 65,
               let selected = string(in: CFRange(location: caret, length: selectionLength)) else { return nil }
         let separator = selected.hasSuffix(" ") ? " " : ""
         let word = separator.isEmpty ? selected : String(selected.dropLast())
         guard !word.isEmpty, word.utf16.count <= 64,
-              word.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) }) else { return nil }
+              word.allSatisfy({ Self.isWordCharacter($0, allowLayoutPunctuation: allowLayoutPunctuation) }) else { return nil }
         return (word, separator)
     }
 
-    /// Read at most one word and its boundary, on explicit correction only.
+    private static func isWordCharacter(_ character: Character, allowLayoutPunctuation: Bool) -> Bool {
+        character.utf16.count == 1
+            && (character.unicodeScalars.allSatisfy { CharacterSet.letters.contains($0) }
+                || (allowLayoutPunctuation && LanguageDetector.isLayoutPunctuation(String(character))))
+    }
+
+    /// Read at most one word and its boundary, on a correction candidate only.
     /// A trailing space is kept when the user has just completed the word.
-    func wordBeforeCaret() -> (word: String, separator: String)? {
+    func wordBeforeCaret(allowLayoutPunctuation: Bool = false) -> (word: String, separator: String)? {
         guard selectionLength == 0, caret > 0 else { return nil }
         let length = min(caret, 66)
         guard let tail = string(in: CFRange(location: caret - length, length: length)) else { return nil }
         let separator = tail.hasSuffix(" ") ? " " : ""
         let before = separator.isEmpty ? tail[...] : tail.dropLast()
         let word = String(before.reversed().prefix {
-            $0.utf16.count == 1 && $0.unicodeScalars.allSatisfy { CharacterSet.letters.contains($0) }
+            Self.isWordCharacter($0, allowLayoutPunctuation: allowLayoutPunctuation)
         }.reversed())
         guard !word.isEmpty, word.utf16.count <= 64,
               containsSuffix(word + separator, requiringWordBoundary: true) else { return nil }

@@ -134,6 +134,17 @@ extension InputCoreTests {
         XCTAssertEqual(detector.evaluate(original: "vbh", alternative: "мир", source: .english), .correct)
     }
 
+    func testVisibleLayoutPunctuationCanBeReconstructed() {
+        let keys = [PhysicalKey(code: 0), PhysicalKey(code: 1)]
+        let original: (PhysicalKey) -> String? = { $0.code == 0 ? "," : "h" }
+        let target: (PhysicalKey) -> String? = { $0.code == 0 ? "б" : "р" }
+        XCTAssertEqual(
+            LayoutConverter.convertVisibleWord("h,", candidates: keys, source: original, destination: target),
+            "рб"
+        )
+        XCTAssertNil(LayoutConverter.convertVisibleWord("h/", candidates: keys, source: original, destination: target))
+    }
+
     func testPhysicalPunctuationCanBelongToRussianCandidate() {
         var token = TypedToken()
         for character in "hf,jnftn" {

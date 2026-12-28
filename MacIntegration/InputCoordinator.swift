@@ -22,6 +22,9 @@ final class InputCoordinator {
     private var tap: KeyboardEventTap?
     private var recognizer = DoubleShiftRecognizer()
     private var token = TypedToken()
+    private var observedWordCount = 0
+    private var recoveryBlocked = false
+    private var lastAutomaticDiagnostic: String?
     private var observedPID: pid_t?
     private var trackedField: TextFieldIdentity?
     private var lastRevision: UInt64 = 0
@@ -70,10 +73,31 @@ final class InputCoordinator {
         let enabled = enabled && automaticAvailable
         guard automaticEnabled != enabled else { return }
         automaticEnabled = enabled
+        logger.notice("Automatic mode enabled: \(enabled, privacy: .public)")
         automaticGeneration &+= 1
-        token.reset()
+        resetWord()
         trackedField = nil
         suppressed = nil
+    }
+
+    private func resetWord() {
+        token.reset()
+        observedWordCount = 0
+        recoveryBlocked = false
+    }
+
+    private func invalidateWord() {
+        token.invalidate()
+        observedWordCount = 0
+        recoveryBlocked = true
+    }
+
+    private func automaticDiagnostic(_ message: String) {
+        #if DEBUG
+        guard automaticEnabled, lastAutomaticDiagnostic != message else { return }
+        lastAutomaticDiagnostic = message
+        logger.notice("Automatic stage: \(message, privacy: .public)")
+        #endif
     }
 
     private func destination(for language: KeyboardLanguage) -> LayoutService.Source? {
@@ -137,7 +161,7 @@ final class InputCoordinator {
         tap?.setSourceSupported(source?.language != nil)
         if let source, let language = source.language { preferredSources[language] = source.identifier }
         if !operation, identifier != activeSourceID {
-            token.reset()
+            resetWord()
             pendingShortcut = false
             recognizer = DoubleShiftRecognizer()
             if identifier != undo?.targetSourceID { undo = nil }
@@ -149,7 +173,7 @@ final class InputCoordinator {
     private func reset() {
         recognizer = DoubleShiftRecognizer()
         pendingShortcut = false
-        token.reset()
+        resetWord()
         undo = nil
         suppressed = nil
         observedPID = nil
@@ -167,7 +191,7 @@ final class InputCoordinator {
         guard !operation else {
             // The event still reaches its editor. Its revision invalidates any
             // pending transaction; do not retain a partial subsequent word.
-            token.invalidate()
+            invalidateWord()
             return
         }
         guard event.kind != .reset, !IsSecureEventInputEnabled(), permissions.status().accessibility else {
@@ -178,18 +202,27 @@ final class InputCoordinator {
         guard let frontmost = NSWorkspace.shared.frontmostApplication,
               frontmost.processIdentifier != ProcessInfo.processInfo.processIdentifier else { reset(); return }
         let pid = frontmost.processIdentifier
-        if event.targetPID > 0 && event.targetPID != pid { reset(); return }
+        // The session tap may label physical events with a system process.
+        // Reject only a genuinely different regular app; verify the focused
+        // field and exact visible word before every edit.
+        if event.targetPID > 0, event.targetPID != pid,
+           let target = NSRunningApplication(processIdentifier: event.targetPID),
+           target.activationPolicy == .regular {
+            automaticDiagnostic("event intended for another app")
+            reset()
+            return
+        }
         if observedPID != pid { reset(); observedPID = pid; lastRevision = event.revision }
         guard let source = layouts.currentSource(), let language = source.language else {
             reset(); status = "Unsupported input source"; return
         }
         preferredSources[language] = source.identifier
         if activeSourceID != source.identifier {
-            token.reset(); undo = nil; suppressed = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer()
+            resetWord(); undo = nil; suppressed = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer()
             activeSourceID = source.identifier
         }
         if event.kind == .mouseDown {
-            token.reset(); undo = nil; suppressed = nil; trackedField = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer(); return
+            resetWord(); undo = nil; suppressed = nil; trackedField = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer(); return
         }
         let flags = CGEventFlags(rawValue: event.flags)
         if event.kind == .shortcut {
@@ -224,51 +257,86 @@ final class InputCoordinator {
         recognizer.process(.otherKey, at: event.timestamp)
         undo = nil
         guard flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskSecondaryFn]).isEmpty else {
-            token.invalidate(); return
+            invalidateWord(); return
         }
         // Confirm an accessible, non-secure editable field before retaining any keys.
         guard let field = TextContext.focusedField(), field.pid == pid else {
-            token.invalidate(); trackedField = nil; return
+            automaticDiagnostic("focused text field unavailable")
+            invalidateWord(); trackedField = nil; return
         }
-        if let trackedField, !field.sameField(as: trackedField) { token.reset(); suppressed = nil }
+        if let trackedField, !field.sameField(as: trackedField) { resetWord(); suppressed = nil }
         trackedField = field
-        if event.code == UInt16(kVK_Delete) { token.deleteLast(); return }
+        if event.code == UInt16(kVK_Delete) {
+            token.deleteLast()
+            if observedWordCount > 0 { observedWordCount -= 1 } else { recoveryBlocked = true }
+            return
+        }
         var modifiers: KeyModifiers = []
         if flags.contains(.maskShift) { modifiers.insert(.shift) }
         if flags.contains(.maskAlphaShift) { modifiers.insert(.capsLock) }
         let key = PhysicalKey(code: event.code, modifiers: modifiers)
-        guard let character = layouts.translate(key, in: source) else { token.invalidate(); return }
-        token.append(key, translated: character, sourceID: source.identifier,
-                     allowLayoutPunctuation: language == .english)
-        status = "Ready"
+        guard let character = layouts.translate(key, in: source) else { invalidateWord(); return }
+        let isWordCharacter = character.utf16.count == 1 &&
+            (character.unicodeScalars.allSatisfy { CharacterSet.letters.contains($0) }
+                || (language == .english && LanguageDetector.isLayoutPunctuation(character)))
         if character == " " {
+            token.append(key, translated: character, sourceID: source.identifier)
+            let count = observedWordCount
+            let snapshot = token.snapshot
             let suppression = suppressed
             suppressed = nil
-            if let snapshot = token.snapshot, snapshot.separator == " " {
-                beginAutomatic(snapshot: snapshot, field: field, source: source,
+            let eligible = !recoveryBlocked && count >= 3 && count <= 64
+            observedWordCount = 0
+            recoveryBlocked = false
+            if eligible {
+                beginAutomatic(snapshot: snapshot, observedCount: count, field: field, source: source,
                                revision: event.revision, suppression: suppression)
+            } else {
+                automaticDiagnostic("boundary without eligible word")
             }
+        } else if isWordCharacter {
+            // Recover at a confirmed fresh document/selection after Cmd-A,
+            // deletion or an earlier navigation command invalidated the token.
+            if recoveryBlocked, observedWordCount == 0,
+               let context = TextContext.context(for: field, allowSelection: true),
+               context.selectionLength > 0 || context.caret == 0
+                   || (context.caret == character.utf16.count && context.containsSuffix(character)) {
+                resetWord()
+            }
+            if observedWordCount < 65 { observedWordCount += 1 }
+            token.append(key, translated: character, sourceID: source.identifier,
+                         allowLayoutPunctuation: language == .english)
+        } else {
+            invalidateWord()
         }
+        status = "Ready"
     }
 
     private func beginAutomatic(
-        snapshot: TypedToken.Snapshot, field: TextFieldIdentity, source: LayoutService.Source,
+        snapshot: TypedToken.Snapshot?, observedCount: Int, field: TextFieldIdentity, source: LayoutService.Source,
         revision: UInt64, suppression: SuppressedCorrection?
     ) {
         guard automaticEnabled, let detector, let tap, tap.latestRevision == revision, !operation,
-              snapshot.sourceID == source.identifier, let language = source.language,
-              let destination = destination(for: language.alternative) else { return }
-
-        if let suppression, suppression.sourceID == source.identifier,
-           suppression.context.sameField(as: field),
-           suppression.word == snapshot.text.lowercased() { return }
+              let language = source.language, let destination = destination(for: language.alternative) else { return }
 
         let started = ContinuousClock.now
-        guard let original = LayoutConverter.convert(snapshot.keys, using: { layouts.translate($0, in: source) }),
-              original == snapshot.text,
-              let alternative = LayoutConverter.convert(snapshot.keys, using: { layouts.translate($0, in: destination) }),
-              detector.evaluate(original: original, alternative: alternative, source: language) == .correct,
-              TextContext.supportsAutomaticCorrection(in: field), tap.latestRevision == revision else { return }
+        var physical: (original: String, alternative: String)?
+        if let snapshot, snapshot.sourceID == source.identifier, snapshot.separator == " ",
+           snapshot.text.count == observedCount,
+           let original = LayoutConverter.convert(snapshot.keys, using: { layouts.translate($0, in: source) }),
+           original == snapshot.text,
+           let alternative = LayoutConverter.convert(snapshot.keys, using: { layouts.translate($0, in: destination) }) {
+            guard detector.evaluate(original: original, alternative: alternative, source: language) == .correct else {
+                automaticDiagnostic("classifier preserved original")
+                return
+            }
+            physical = (original, alternative)
+        }
+
+        guard TextContext.supportsAutomaticCorrection(in: field), tap.latestRevision == revision else {
+            automaticDiagnostic("field unavailable or event superseded")
+            return
+        }
 
         let generation = self.generation
         let automaticGeneration = self.automaticGeneration
@@ -278,29 +346,56 @@ final class InputCoordinator {
                 && self.automaticEnabled && self.monitoring && tap.latestRevision == revision
         }
 
-        // The physical space is never swallowed. Poll only until the editor
-        // confirms the exact word and space, abandoning any stale revision.
+        // The physical space is never swallowed. When a physical snapshot was
+        // invalidated by AX timing, allow a bounded visible-word recovery only
+        // if its exact length equals the observed uninterrupted key count.
         Task { @MainActor [weak self] in
             guard let self else { return }
-            var confirmed: TextContext?
+            var confirmed: (context: TextContext, original: String, alternative: String)?
             for _ in 0..<8 {
                 guard current(), !IsSecureEventInputEnabled(),
-                      self.layouts.currentSource()?.identifier == source.identifier else { return }
-                if let context = TextContext.focused(), context.sameField(as: field),
-                   context.containsSuffix(snapshot.visibleText, requiringWordBoundary: true) {
-                    confirmed = context
-                    break
+                      self.layouts.currentSource()?.identifier == source.identifier else {
+                    self.automaticDiagnostic("boundary superseded")
+                    return
+                }
+                if let context = TextContext.focused(), context.sameField(as: field) {
+                    if let physical,
+                       context.containsSuffix(physical.original + " ", requiringWordBoundary: true) {
+                        confirmed = (context, physical.original, physical.alternative)
+                        break
+                    }
+                    // Editors may capitalize a word on space. Accept only the
+                    // same letters in a different case when physical keys are known.
+                    if let visible = context.wordBeforeCaret(allowLayoutPunctuation: language == .english),
+                       visible.separator == " ", visible.word.count == observedCount,
+                       physical.map({ $0.original.lowercased() == visible.word.lowercased() }) ?? true,
+                       let alternative = self.layouts.convertVisibleWord(visible.word, from: source, to: destination) {
+                        guard detector.evaluate(original: visible.word, alternative: alternative, source: language) == .correct else {
+                            self.automaticDiagnostic("classifier preserved verified word")
+                            return
+                        }
+                        confirmed = (context, visible.word, alternative)
+                        self.automaticDiagnostic("verified visible word recovered")
+                        break
+                    }
                 }
                 try? await Task.sleep(for: .milliseconds(5))
             }
-            guard let context = confirmed, current(), !self.operation else { return }
+            guard let result = confirmed, current(), !self.operation else {
+                self.automaticDiagnostic("word or separator unconfirmed")
+                return
+            }
+            if let suppression, suppression.sourceID == source.identifier,
+               suppression.context.sameField(as: field),
+               suppression.word == result.original.lowercased() { return }
+
             self.operation = true
             defer { self.operation = false }
-            self.token.reset()
+            self.resetWord()
             self.undo = nil
             self.logger.notice("Automatic correction accepted")
-            await self.apply(original: snapshot.visibleText, replacement: alternative + snapshot.separator,
-                             context: context, source: source, destination: destination,
+            await self.apply(original: result.original + " ", replacement: result.alternative + " ",
+                             context: result.context, source: source, destination: destination,
                              isUndo: false, isCurrent: current)
             if self.undo != nil {
                 let elapsed = started.duration(to: .now)
@@ -323,7 +418,7 @@ final class InputCoordinator {
         let snapshot = token.snapshot
         let emptyAtBoundary = token.isEmptyAtBoundary
         let originalField = trackedField
-        token.reset()
+        resetWord()
         undo = nil
         operation = true
         // The callback has returned, and the correction shortcut has been released.
@@ -345,7 +440,7 @@ final class InputCoordinator {
                 await self.apply(original: previousUndo.replacement, replacement: previousUndo.original,
                                  context: context, source: source, destination: destination, isUndo: true, isCurrent: current)
             } else if context.selectionLength > 0 {
-                guard let visible = context.selectedWord(), let language = source.language,
+                guard let visible = context.selectedWord(allowLayoutPunctuation: source.language == .english), let language = source.language,
                       let destination = self.destination(for: language.alternative),
                       let converted = self.layouts.convertVisibleWord(visible.word, from: source, to: destination) else {
                     self.status = "Select one supported word"
@@ -368,7 +463,7 @@ final class InputCoordinator {
                       context.containsSuffix(snapshot.visibleText, requiringWordBoundary: true) {
                 await self.apply(original: snapshot.visibleText, replacement: converted + snapshot.separator,
                                  context: context, source: source, destination: destination, isUndo: false, isCurrent: current)
-            } else if let visible = context.wordBeforeCaret(),
+            } else if let visible = context.wordBeforeCaret(allowLayoutPunctuation: source.language == .english),
                       let language = source.language,
                       let destination = self.destination(for: language.alternative),
                       let converted = self.layouts.convertVisibleWord(visible.word, from: source, to: destination) {
@@ -431,7 +526,8 @@ final class InputCoordinator {
             token = fixtureToken
             undo = nil
             logger.notice("Automatic probe: starting correction")
-            beginAutomatic(snapshot: snapshot, field: field, source: source, revision: revision, suppression: nil)
+            beginAutomatic(snapshot: snapshot, observedCount: snapshot.text.count, field: field,
+                           source: source, revision: revision, suppression: nil)
             // beginAutomatic waits asynchronously for the delivered separator.
             for _ in 0..<20 {
                 if operation || undo != nil { break }
