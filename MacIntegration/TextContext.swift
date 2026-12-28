@@ -3,6 +3,17 @@ import ApplicationServices
 import Carbon.HIToolbox
 import OSLog
 
+@MainActor
+struct TextFieldIdentity {
+    let element: AXUIElement
+    let pid: pid_t
+    let bundleIdentifier: String
+
+    func sameField(as other: TextFieldIdentity) -> Bool {
+        pid == other.pid && CFEqual(element, other.element)
+    }
+}
+
 /// Verifies an exact, small suffix at a collapsed caret before and after a correction.
 /// No full-document values are retrieved when the editor lacks a bounded-range API,
 /// except for a short field whose reported character count is within the fixed limit.
@@ -15,7 +26,7 @@ struct TextContext {
 
     private static let logger = Logger(subsystem: "com.nikitaruban.nikswitcher", category: "TextContext")
 
-    static func focused(allowSelection: Bool = false, diagnose: Bool = false) -> TextContext? {
+    static func focusedField(diagnose: Bool = false) -> TextFieldIdentity? {
         guard AXIsProcessTrusted(), !IsSecureEventInputEnabled(),
               let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
             if diagnose { logger.notice("Focused field unavailable: access, secure input or foreground") }
@@ -35,7 +46,17 @@ struct TextContext {
             if diagnose { logger.notice("Focused element is not a supported non-secure text field") }
             return nil
         }
-        guard let range = selection(of: element, diagnose: diagnose), range.length >= 0,
+        return TextFieldIdentity(element: element, pid: app.processIdentifier,
+                                 bundleIdentifier: app.bundleIdentifier ?? "")
+    }
+
+    static func focused(allowSelection: Bool = false, diagnose: Bool = false) -> TextContext? {
+        guard let field = focusedField(diagnose: diagnose) else { return nil }
+        return context(for: field, allowSelection: allowSelection, diagnose: diagnose)
+    }
+
+    static func context(for field: TextFieldIdentity, allowSelection: Bool = false, diagnose: Bool = false) -> TextContext? {
+        guard let range = selection(of: field.element, diagnose: diagnose), range.length >= 0,
               range.location >= 0, range.location <= Int.max - range.length else {
             if diagnose { logger.notice("Focused field range unavailable or invalid") }
             return nil
@@ -44,10 +65,33 @@ struct TextContext {
             if diagnose { logger.notice("Focused field has a non-empty selection") }
             return nil
         }
-        return TextContext(element: element, pid: app.processIdentifier, caret: range.location, selectionLength: range.length)
+        return TextContext(element: field.element, pid: field.pid, caret: range.location, selectionLength: range.length)
     }
 
     func sameField(as other: TextContext) -> Bool { pid == other.pid && CFEqual(element, other.element) }
+    func sameField(as field: TextFieldIdentity) -> Bool { pid == field.pid && CFEqual(element, field.element) }
+
+    /// The initial automatic mode is limited to tested editor field families.
+    /// In Chrome, require a web-area ancestor to exclude the omnibox.
+    static func supportsAutomaticCorrection(in field: TextFieldIdentity) -> Bool {
+        guard let role = attribute(field.element, kAXRoleAttribute) as? String else { return false }
+        let editable = [kAXValueAttribute, kAXSelectedTextAttribute].contains { name in
+            var settable: DarwinBoolean = false
+            return AXUIElementIsAttributeSettable(field.element, name as CFString, &settable) == .success && settable.boolValue
+        }
+        guard editable else { return false }
+        if field.bundleIdentifier == "com.apple.TextEdit" { return role == kAXTextAreaRole }
+        guard field.bundleIdentifier == "com.google.Chrome",
+              [kAXTextFieldRole, kAXTextAreaRole].contains(role) else { return false }
+        var ancestor = field.element
+        for _ in 0..<12 {
+            guard let raw = attribute(ancestor, kAXParentAttribute),
+                  CFGetTypeID(raw) == AXUIElementGetTypeID() else { return false }
+            ancestor = raw as! AXUIElement
+            if attribute(ancestor, kAXRoleAttribute) as? String == "AXWebArea" { return true }
+        }
+        return false
+    }
 
     func containsSuffix(_ text: String, requiringWordBoundary: Bool = false) -> Bool {
         let length = text.utf16.count

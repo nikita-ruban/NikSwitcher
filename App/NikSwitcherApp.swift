@@ -68,9 +68,10 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
         if controller.hasKeyboardAccess { controller.input.start() }
         rebuildMenu()
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--integration-probe") {
+        let automaticProbe = ProcessInfo.processInfo.arguments.contains("--automatic-probe")
+        if automaticProbe || ProcessInfo.processInfo.arguments.contains("--integration-probe") {
             Task { @MainActor [weak self] in
-                await self?.controller.input.runIntegrationProbe()
+                await self?.controller.input.runIntegrationProbe(automatic: automaticProbe)
             }
         }
         #endif
@@ -108,20 +109,30 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
 
     private func updateStatusButton() {
         statusItem?.button?.title = controller.sourceCode
-        statusItem?.button?.toolTip = "NikSwitcher · \(controller.sourceName)"
+        let mode = controller.input.automaticEnabled ? tr("Авто", "Auto") : tr("Ручной режим", "Manual")
+        statusItem?.button?.toolTip = "NikSwitcher · \(controller.sourceName) · \(mode)"
     }
 
     private func rebuildMenu() {
         menu.removeAllItems()
-        menu.addItem(label("NikSwitcher 0.1"))
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2"
+        menu.addItem(label("NikSwitcher " + version))
         menu.addItem(label(statusSummary()))
         menu.addItem(label(tr("Раскладка: ", "Layout: ") + controller.sourceCode + " · " + controller.sourceName))
         menu.addItem(.separator())
 
+        let automatic = action(tr("Автоматическое исправление", "Automatic correction"), #selector(toggleAutomatic))
+        automatic.state = controller.input.automaticEnabled ? .on : .off
+        automatic.isEnabled = controller.input.automaticAvailable
+        menu.addItem(automatic)
+        if !controller.input.automaticAvailable {
+            menu.addItem(label(tr("○ Словари недоступны", "○ Dictionaries unavailable")))
+        }
+
         if controller.hasKeyboardAccess {
             menu.addItem(action(controller.input.isActiveOrStarting
-                                  ? tr("Приостановить", "Pause")
-                                  : tr("Включить", "Enable"), #selector(toggleMonitoring)))
+                                  ? tr("Приостановить мониторинг", "Pause monitoring")
+                                  : tr("Включить мониторинг", "Enable monitoring"), #selector(toggleMonitoring)))
         } else {
             menu.addItem(action(tr("Настроить разрешения…", "Set up permissions…"), #selector(openPermissions)))
             if !controller.accessibilityGranted {
@@ -154,7 +165,7 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
         diagnostics.autoenablesItems = false
         diagnostics.addItem(label(permissionLine(tr("Универсальный доступ", "Accessibility"), controller.accessibilityGranted)))
         diagnostics.addItem(label(permissionLine(tr("Мониторинг ввода", "Input Monitoring"), controller.inputMonitoringGranted)))
-        diagnostics.addItem(label(permissionLine(tr("Эмуляция ввода (резерв)", "Event posting (fallback)"), controller.postingGranted)))
+        diagnostics.addItem(label(permissionLine(tr("Эмуляция ввода", "Event posting"), controller.postingGranted)))
         diagnostics.addItem(.separator())
         diagnostics.addItem(action(tr("Проверить доступ", "Check permissions"), #selector(refreshPermissions)))
         diagnostics.addItem(action(tr("Проверить EN ↔ RU", "Check EN ↔ RU"), #selector(checkConversion)))
@@ -185,7 +196,10 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
         case "Select one supported word": return tr("○ Выделите одно слово", "○ Select one word")
         case "Correction skipped · context changed", "Undo no longer available", "Type a word in a supported text field first":
             return tr("○ Наберите слово для исправления", "○ Type a word to correct")
-        default: return tr("● Готов к работе", "● Ready")
+        default:
+            return controller.input.automaticEnabled
+                ? tr("● Автоисправление включено", "● Automatic correction on")
+                : tr("● Ручной режим", "● Manual mode")
         }
     }
 
@@ -213,6 +227,7 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
         rebuildMenu()
     }
 
+    @objc private func toggleAutomatic() { controller.toggleAutomatic(); rebuildMenu() }
     @objc private func toggleMonitoring() { controller.toggleMonitoring(); rebuildMenu() }
     @objc private func openPermissions() { controller.openPrivacySettings() }
     @objc private func requestAccessibility() { controller.requestAccessibility(); rebuildMenu() }

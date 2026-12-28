@@ -6,7 +6,8 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [.library(name: "InputCore", targets: ["InputCore"])],
     targets: [
-        .target(name: "InputCore"),
+        .target(name: "InputCore", resources: [.process("Resources")]),
+        .executableTarget(name: "LexiconBenchmark", dependencies: ["InputCore"]),
         .testTarget(name: "InputCoreTests", dependencies: ["InputCore"])
     ]
 )

@@ -11,6 +11,11 @@ final class InputCoordinator {
     private let layouts = LayoutService()
     private let permissions = PermissionService()
     private let executor = CorrectionExecutor()
+    private let detector: LanguageDetector?
+    private(set) var automaticEnabled = false
+    var automaticAvailable: Bool { detector != nil }
+    private var preferredSources: [KeyboardLanguage: String] = [:]
+    private var automaticGeneration = 0
     private let logger = Logger(subsystem: "com.nikitaruban.nikswitcher", category: "Input")
     private var pendingShortcut = false
     private(set) var shortcut: CorrectionShortcut = .doubleShift
@@ -18,12 +23,13 @@ final class InputCoordinator {
     private var recognizer = DoubleShiftRecognizer()
     private var token = TypedToken()
     private var observedPID: pid_t?
-    private var trackedField: TextContext?
+    private var trackedField: TextFieldIdentity?
     private var lastRevision: UInt64 = 0
     private var activeSourceID: String?
     private var operation = false
     private var generation = 0
     private var undo: UndoRecord?
+    private var suppressed: SuppressedCorrection?
     private(set) var monitoring = false
     var isActiveOrStarting: Bool { tap != nil }
     private(set) var status = "Monitoring is off" {
@@ -41,6 +47,41 @@ final class InputCoordinator {
         let originalSourceID: String
         let targetSourceID: String
         let context: TextContext
+    }
+
+    private struct SuppressedCorrection {
+        let word: String
+        let sourceID: String
+        let context: TextContext
+    }
+
+    init() {
+        do {
+            let lexicon = try WordLexicon.loadBundled()
+            detector = LanguageDetector(lexicon: lexicon)
+            logger.notice("Automatic model loaded")
+        } catch {
+            detector = nil
+            logger.error("Automatic model unavailable")
+        }
+    }
+
+    func setAutomaticEnabled(_ enabled: Bool) {
+        let enabled = enabled && automaticAvailable
+        guard automaticEnabled != enabled else { return }
+        automaticEnabled = enabled
+        automaticGeneration &+= 1
+        token.reset()
+        trackedField = nil
+        suppressed = nil
+    }
+
+    private func destination(for language: KeyboardLanguage) -> LayoutService.Source? {
+        if let identifier = preferredSources[language],
+           let source = layouts.source(identifier: identifier), source.language == language {
+            return source
+        }
+        return layouts.source(for: language)
     }
 
     func setShortcut(_ shortcut: CorrectionShortcut) {
@@ -94,11 +135,13 @@ final class InputCoordinator {
         let source = layouts.currentSource()
         let identifier = source?.identifier
         tap?.setSourceSupported(source?.language != nil)
+        if let source, let language = source.language { preferredSources[language] = source.identifier }
         if !operation, identifier != activeSourceID {
             token.reset()
             pendingShortcut = false
             recognizer = DoubleShiftRecognizer()
             if identifier != undo?.targetSourceID { undo = nil }
+            suppressed = nil
         }
         activeSourceID = identifier
     }
@@ -108,6 +151,7 @@ final class InputCoordinator {
         pendingShortcut = false
         token.reset()
         undo = nil
+        suppressed = nil
         observedPID = nil
         trackedField = nil
         activeSourceID = nil
@@ -120,7 +164,12 @@ final class InputCoordinator {
             reset()
         }
         lastRevision = event.revision
-        guard !operation else { return }
+        guard !operation else {
+            // The event still reaches its editor. Its revision invalidates any
+            // pending transaction; do not retain a partial subsequent word.
+            token.invalidate()
+            return
+        }
         guard event.kind != .reset, !IsSecureEventInputEnabled(), permissions.status().accessibility else {
             reset()
             status = "Protected or unavailable input"
@@ -131,15 +180,16 @@ final class InputCoordinator {
         let pid = frontmost.processIdentifier
         if event.targetPID > 0 && event.targetPID != pid { reset(); return }
         if observedPID != pid { reset(); observedPID = pid; lastRevision = event.revision }
-        guard let source = layouts.currentSource(), source.language != nil else {
+        guard let source = layouts.currentSource(), let language = source.language else {
             reset(); status = "Unsupported input source"; return
         }
+        preferredSources[language] = source.identifier
         if activeSourceID != source.identifier {
-            token.reset(); undo = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer()
+            token.reset(); undo = nil; suppressed = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer()
             activeSourceID = source.identifier
         }
         if event.kind == .mouseDown {
-            token.reset(); undo = nil; trackedField = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer(); return
+            token.reset(); undo = nil; suppressed = nil; trackedField = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer(); return
         }
         let flags = CGEventFlags(rawValue: event.flags)
         if event.kind == .shortcut {
@@ -177,11 +227,10 @@ final class InputCoordinator {
             token.invalidate(); return
         }
         // Confirm an accessible, non-secure editable field before retaining any keys.
-        guard let field = TextContext.focused(allowSelection: true), field.pid == pid else {
+        guard let field = TextContext.focusedField(), field.pid == pid else {
             token.invalidate(); trackedField = nil; return
         }
-        if field.selectionLength > 0 { token.reset() }
-        if let trackedField, !field.sameField(as: trackedField) { token.reset() }
+        if let trackedField, !field.sameField(as: trackedField) { token.reset(); suppressed = nil }
         trackedField = field
         if event.code == UInt16(kVK_Delete) { token.deleteLast(); return }
         var modifiers: KeyModifiers = []
@@ -189,8 +238,77 @@ final class InputCoordinator {
         if flags.contains(.maskAlphaShift) { modifiers.insert(.capsLock) }
         let key = PhysicalKey(code: event.code, modifiers: modifiers)
         guard let character = layouts.translate(key, in: source) else { token.invalidate(); return }
-        token.append(key, translated: character, sourceID: source.identifier)
+        token.append(key, translated: character, sourceID: source.identifier,
+                     allowLayoutPunctuation: language == .english)
         status = "Ready"
+        if character == " " {
+            let suppression = suppressed
+            suppressed = nil
+            if let snapshot = token.snapshot, snapshot.separator == " " {
+                beginAutomatic(snapshot: snapshot, field: field, source: source,
+                               revision: event.revision, suppression: suppression)
+            }
+        }
+    }
+
+    private func beginAutomatic(
+        snapshot: TypedToken.Snapshot, field: TextFieldIdentity, source: LayoutService.Source,
+        revision: UInt64, suppression: SuppressedCorrection?
+    ) {
+        guard automaticEnabled, let detector, let tap, tap.latestRevision == revision, !operation,
+              snapshot.sourceID == source.identifier, let language = source.language,
+              let destination = destination(for: language.alternative) else { return }
+
+        if let suppression, suppression.sourceID == source.identifier,
+           suppression.context.sameField(as: field),
+           suppression.word == snapshot.text.lowercased() { return }
+
+        let started = ContinuousClock.now
+        guard let original = LayoutConverter.convert(snapshot.keys, using: { layouts.translate($0, in: source) }),
+              original == snapshot.text,
+              let alternative = LayoutConverter.convert(snapshot.keys, using: { layouts.translate($0, in: destination) }),
+              detector.evaluate(original: original, alternative: alternative, source: language) == .correct,
+              TextContext.supportsAutomaticCorrection(in: field), tap.latestRevision == revision else { return }
+
+        let generation = self.generation
+        let automaticGeneration = self.automaticGeneration
+        let current: @MainActor () -> Bool = { [weak self, weak tap] in
+            guard let self, let tap else { return false }
+            return self.generation == generation && self.automaticGeneration == automaticGeneration
+                && self.automaticEnabled && self.monitoring && tap.latestRevision == revision
+        }
+
+        // The physical space is never swallowed. Poll only until the editor
+        // confirms the exact word and space, abandoning any stale revision.
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            var confirmed: TextContext?
+            for _ in 0..<8 {
+                guard current(), !IsSecureEventInputEnabled(),
+                      self.layouts.currentSource()?.identifier == source.identifier else { return }
+                if let context = TextContext.focused(), context.sameField(as: field),
+                   context.containsSuffix(snapshot.visibleText, requiringWordBoundary: true) {
+                    confirmed = context
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            guard let context = confirmed, current(), !self.operation else { return }
+            self.operation = true
+            defer { self.operation = false }
+            self.token.reset()
+            self.undo = nil
+            self.logger.notice("Automatic correction accepted")
+            await self.apply(original: snapshot.visibleText, replacement: alternative + snapshot.separator,
+                             context: context, source: source, destination: destination,
+                             isUndo: false, isCurrent: current)
+            if self.undo != nil {
+                let elapsed = started.duration(to: .now)
+                let milliseconds = Double(elapsed.components.seconds) * 1000
+                    + Double(elapsed.components.attoseconds) / 1e15
+                self.logger.notice("Automatic correction completed in \(milliseconds, privacy: .public) ms")
+            }
+        }
     }
 
     private func beginCorrection(source: LayoutService.Source, revision: UInt64) {
@@ -228,7 +346,7 @@ final class InputCoordinator {
                                  context: context, source: source, destination: destination, isUndo: true, isCurrent: current)
             } else if context.selectionLength > 0 {
                 guard let visible = context.selectedWord(), let language = source.language,
-                      let destination = self.layouts.source(for: language.alternative),
+                      let destination = self.destination(for: language.alternative),
                       let converted = self.layouts.convertVisibleWord(visible.word, from: source, to: destination) else {
                     self.status = "Select one supported word"
                     return
@@ -240,7 +358,7 @@ final class InputCoordinator {
             } else if let snapshot, snapshot.sourceID == source.identifier,
                       let originalField, context.sameField(as: originalField),
                       let language = source.language,
-                      let destination = self.layouts.source(for: language.alternative),
+                      let destination = self.destination(for: language.alternative),
                       let original = LayoutConverter.convert(snapshot.keys, using: { self.layouts.translate($0, in: source) }),
                       original == snapshot.text,
                       let converted = LayoutConverter.convert(snapshot.keys, using: { self.layouts.translate($0, in: destination) }),
@@ -252,14 +370,14 @@ final class InputCoordinator {
                                  context: context, source: source, destination: destination, isUndo: false, isCurrent: current)
             } else if let visible = context.wordBeforeCaret(),
                       let language = source.language,
-                      let destination = self.layouts.source(for: language.alternative),
+                      let destination = self.destination(for: language.alternative),
                       let converted = self.layouts.convertVisibleWord(visible.word, from: source, to: destination) {
                 self.logger.notice("Using verified visible word for manual correction")
                 await self.apply(original: visible.word + visible.separator,
                                  replacement: converted + visible.separator, context: context,
                                  source: source, destination: destination, isUndo: false, isCurrent: current)
             } else if emptyAtBoundary, let language = source.language,
-                      let destination = self.layouts.source(for: language.alternative),
+                      let destination = self.destination(for: language.alternative),
                       current(), self.layouts.select(destination) {
                 self.activeSourceID = destination.identifier
                 self.status = "Layout switched"
@@ -272,7 +390,7 @@ final class InputCoordinator {
     #if DEBUG
     /// One-shot integration probe for a scratch editor containing the fixed
     /// test fixture. It invokes the normal correction and undo path.
-    func runIntegrationProbe() async {
+    func runIntegrationProbe(automatic: Bool = false) async {
         for _ in 0..<20 {
             if monitoring { break }
             try? await Task.sleep(for: .milliseconds(100))
@@ -286,22 +404,53 @@ final class InputCoordinator {
             logger.notice("Integration probe: test field or monitoring unavailable")
             return
         }
+        let revision = tap.latestRevision
         let fixture = language == .english ? "ghbdtn" : "руддщ"
         let selected = context.matchesSelection(fixture, startingAt: context.caret)
-        guard selected || context.containsSuffix(fixture, requiringWordBoundary: true) else {
-            logger.notice("Integration probe: expected scratch fixture absent")
-            return
+        if automatic {
+            guard automaticEnabled, context.containsSuffix(fixture + " ", requiringWordBoundary: true),
+                  let field = TextContext.focusedField(), context.sameField(as: field) else {
+                logger.notice("Automatic probe: expected scratch word and space absent")
+                return
+            }
+            let codes = language == .english
+                ? [kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_B, kVK_ANSI_D, kVK_ANSI_T, kVK_ANSI_N]
+                : [kVK_ANSI_H, kVK_ANSI_E, kVK_ANSI_L, kVK_ANSI_L, kVK_ANSI_O]
+            var fixtureToken = TypedToken()
+            for code in codes {
+                let key = PhysicalKey(code: UInt16(code))
+                guard let text = layouts.translate(key, in: source) else { return }
+                fixtureToken.append(key, translated: text, sourceID: source.identifier)
+            }
+            fixtureToken.append(PhysicalKey(code: UInt16(kVK_Space)), translated: " ", sourceID: source.identifier)
+            guard let snapshot = fixtureToken.snapshot, snapshot.visibleText == fixture + " ",
+                  tap.latestRevision == revision else { return }
+            observedPID = context.pid
+            activeSourceID = source.identifier
+            trackedField = field
+            token = fixtureToken
+            undo = nil
+            logger.notice("Automatic probe: starting correction")
+            beginAutomatic(snapshot: snapshot, field: field, source: source, revision: revision, suppression: nil)
+            // beginAutomatic waits asynchronously for the delivered separator.
+            for _ in 0..<20 {
+                if operation || undo != nil { break }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        } else {
+            guard selected || context.containsSuffix(fixture, requiringWordBoundary: true),
+                  tap.latestRevision == revision else {
+                logger.notice("Integration probe: expected scratch fixture absent")
+                return
+            }
+            observedPID = context.pid
+            activeSourceID = source.identifier
+            trackedField = TextContext.focusedField()
+            token.reset()
+            undo = nil
+            logger.notice("Integration probe: starting correction")
+            beginCorrection(source: source, revision: revision)
         }
-
-        // Do not touch the field if input occurred while checking the fixture.
-        let revision = tap.latestRevision
-        observedPID = context.pid
-        activeSourceID = source.identifier
-        trackedField = context
-        token.reset()
-        undo = nil
-        logger.notice("Integration probe: starting correction")
-        beginCorrection(source: source, revision: revision)
         for _ in 0..<50 {
             if !operation { break }
             try? await Task.sleep(for: .milliseconds(40))
@@ -350,7 +499,10 @@ final class InputCoordinator {
             guard isCurrent() else { status = "Correction finished · undo expired"; return }
             if layouts.currentSource()?.identifier == destination.identifier {
                 activeSourceID = destination.identifier
-                if !isUndo {
+                if isUndo {
+                    suppressed = SuppressedCorrection(word: replacement.trimmingCharacters(in: .whitespaces).lowercased(),
+                                                        sourceID: destination.identifier, context: correctedContext)
+                } else {
                     undo = UndoRecord(original: original, replacement: replacement, originalSourceID: source.identifier,
                                       targetSourceID: destination.identifier, context: correctedContext)
                 }

@@ -28,6 +28,7 @@ final class AppController {
            let shortcut = CorrectionShortcut(rawValue: rawValue) {
             input.setShortcut(shortcut)
         }
+        input.setAutomaticEnabled(UserDefaults.standard.bool(forKey: "automaticCorrectionEnabled"))
         refresh()
         sourceObserver = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
@@ -66,6 +67,13 @@ final class AppController {
     func selectShortcut(_ shortcut: CorrectionShortcut) {
         UserDefaults.standard.set(shortcut.rawValue, forKey: "correctionShortcut")
         input.setShortcut(shortcut)
+        onChange?()
+    }
+
+    func toggleAutomatic() {
+        let enabled = !input.automaticEnabled
+        input.setAutomaticEnabled(enabled)
+        UserDefaults.standard.set(input.automaticEnabled, forKey: "automaticCorrectionEnabled")
         onChange?()
     }
 

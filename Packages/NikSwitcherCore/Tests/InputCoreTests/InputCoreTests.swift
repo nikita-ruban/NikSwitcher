@@ -104,3 +104,45 @@ extension InputCoreTests {
         XCTAssertNil(LayoutConverter.convertVisibleWord("a", candidates: [lower], source: source, destination: source))
     }
 }
+
+extension InputCoreTests {
+    func testBundledLexiconsAndBilingualDetection() throws {
+        let lexicon = try WordLexicon.loadBundled()
+        XCTAssertEqual(lexicon.count(for: .english), 100_000)
+        XCTAssertEqual(lexicon.count(for: .russian), 150_000)
+        let detector = LanguageDetector(lexicon: lexicon)
+        XCTAssertEqual(detector.evaluate(original: "ghbdtn", alternative: "привет", source: .english), .correct)
+        XCTAssertEqual(detector.evaluate(original: "руддщ", alternative: "hello", source: .russian), .correct)
+        XCTAssertEqual(detector.evaluate(original: "цщкдв", alternative: "world", source: .russian), .correct)
+        XCTAssertEqual(detector.evaluate(original: "hf,jnftn", alternative: "работает", source: .english), .correct)
+        XCTAssertEqual(detector.evaluate(original: "Ghbdtn", alternative: "Привет", source: .english), .correct)
+        XCTAssertEqual(detector.evaluate(original: "hello", alternative: "руддщ", source: .english), .keep(.knownOriginal))
+        XCTAssertEqual(detector.evaluate(original: "привет", alternative: "ghbdtn", source: .russian), .keep(.knownOriginal))
+        XCTAssertEqual(detector.evaluate(original: "gh", alternative: "пр", source: .english), .keep(.shortWord))
+        XCTAssertEqual(detector.evaluate(original: "GHBDTN", alternative: "ПРИВЕТ", source: .english), .keep(.unsupportedWord))
+        XCTAssertEqual(detector.evaluate(original: "ghbdtn1", alternative: "привет1", source: .english), .keep(.unsupportedWord))
+        XCTAssertEqual(detector.evaluate(original: "hello,", alternative: "руддщб", source: .english), .keep(.knownOriginal))
+        XCTAssertEqual(detector.evaluate(original: "it.", alternative: "шею", source: .english), .keep(.knownOriginal))
+    }
+
+    func testDetectorKeepsAmbiguousAndUnknownWords() {
+        let lexicon = WordLexicon(english: ["test": 490], russian: ["еуые": 500, "мир": 510, "редкий": 200])
+        let detector = LanguageDetector(lexicon: lexicon)
+        XCTAssertEqual(detector.evaluate(original: "test", alternative: "еуые", source: .english), .keep(.knownOriginal))
+        XCTAssertEqual(detector.evaluate(original: "zzzzz", alternative: "яяяяя", source: .english), .keep(.unknownAlternative))
+        XCTAssertEqual(detector.evaluate(original: "htlrbq", alternative: "редкий", source: .english), .keep(.lowConfidence))
+        XCTAssertEqual(detector.evaluate(original: "vbh", alternative: "мир", source: .english), .correct)
+    }
+
+    func testPhysicalPunctuationCanBelongToRussianCandidate() {
+        var token = TypedToken()
+        for character in "hf,jnftn" {
+            token.append(PhysicalKey(code: 0), translated: String(character), sourceID: "EN",
+                         allowLayoutPunctuation: true)
+        }
+        token.append(PhysicalKey(code: 49), translated: " ", sourceID: "EN")
+        XCTAssertEqual(token.snapshot?.visibleText, "hf,jnftn ")
+        token.append(PhysicalKey(code: 0), translated: "a", sourceID: "EN")
+        XCTAssertEqual(token.snapshot?.visibleText, "a")
+    }
+}

@@ -1,0 +1,16 @@
+{
+  "source": "wordfreq",
+  "version": "3.1.1",
+  "license": "CC-BY-SA-4.0",
+  "format": "tsv-deflate",
+  "languages": {
+    "en": {
+      "entries": 100000,
+      "sha256": "f5e07f0db4a7113f1722c4815d7a4524460cb0c96b1747cfb16ca712ee30d773"
+    },
+    "ru": {
+      "entries": 150000,
+      "sha256": "056b2ca54e531e782e53cb1dc629af42b39a607472b80bcbc780d8021a88f335"
+    }
+  }
+}

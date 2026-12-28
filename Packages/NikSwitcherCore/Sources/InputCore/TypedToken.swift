@@ -41,7 +41,9 @@ public struct TypedToken: Equatable, Sendable {
         blockedUntilBoundary = false
     }
 
-    public mutating func append(_ key: PhysicalKey, translated: String, sourceID: String) {
+    public mutating func append(
+        _ key: PhysicalKey, translated: String, sourceID: String, allowLayoutPunctuation: Bool = false
+    ) {
         if self.sourceID != nil && self.sourceID != sourceID { invalidate() }
         if translated == " " {
             if blockedUntilBoundary { reset(); return }
@@ -51,7 +53,8 @@ public struct TypedToken: Equatable, Sendable {
         }
         guard !blockedUntilBoundary else { return }
         guard translated.count == 1, translated.utf16.count == 1,
-              translated.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) }) else {
+              translated.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) })
+                || (allowLayoutPunctuation && LanguageDetector.isLayoutPunctuation(translated)) else {
             invalidate()
             return
         }
