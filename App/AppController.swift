@@ -1,0 +1,65 @@
+import AppKit
+import Carbon.HIToolbox
+import InputCore
+import Observation
+
+@MainActor
+@Observable
+final class AppController {
+    private let layouts = LayoutService()
+    private let permissions = PermissionService()
+    let input = InputCoordinator()
+    var onChange: (() -> Void)?
+    var hasKeyboardAccess: Bool { accessibilityGranted && inputMonitoringGranted && postingGranted }
+    private var sourceObserver: NSObjectProtocol?
+    private(set) var sourceCode = "–"
+    private(set) var sourceName = "Unknown layout"
+    private(set) var accessibilityGranted = false
+    private(set) var inputMonitoringGranted = false
+    private(set) var postingGranted = false
+    private(set) var conversionResult: String?
+
+    init() {
+        refresh()
+        sourceObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.input.inputSourceChanged(); self?.refresh() }
+        }
+    }
+
+    func refresh() {
+        let source = layouts.currentSource()
+        sourceCode = source?.language?.rawValue ?? "–"
+        sourceName = source?.name ?? "Unknown layout"
+        let status = permissions.status()
+        accessibilityGranted = status.accessibility
+        inputMonitoringGranted = status.inputMonitoring
+        postingGranted = status.posting
+        if !hasKeyboardAccess, input.isActiveOrStarting { input.stop() }
+        onChange?()
+    }
+
+    func openPrivacySettings() { permissions.openSystemSettings() }
+
+    func requestInputMonitoring() { permissions.requestInputMonitoring(); refresh() }
+
+    func toggleMonitoring() {
+        refresh()
+        if input.isActiveOrStarting { input.stop() } else { input.start() }
+    }
+
+    /// Intentionally works only with fixed demonstration keys and does not edit another app.
+    func checkConversion() {
+        let keys = [5, 4, 11, 2, 17, 45].map { PhysicalKey(code: UInt16($0)) }
+        guard let en = layouts.source(for: .english), let ru = layouts.source(for: .russian),
+              let english = LayoutConverter.convert(keys, using: { layouts.translate($0, in: en) }),
+              let russian = LayoutConverter.convert(keys, using: { layouts.translate($0, in: ru) }) else {
+            conversionResult = "Add English and Russian input sources in macOS settings."
+            return
+        }
+        conversionResult = "\(english) ↔ \(russian)"
+    }
+}

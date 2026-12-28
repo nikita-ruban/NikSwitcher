@@ -1,0 +1,85 @@
+import XCTest
+@testable import InputCore
+
+final class InputCoreTests: XCTestCase {
+    func testPhysicalKeysConvertThroughProvidedLayouts() {
+        // Test fixtures for the physical keys used to type ghbdtn on U.S. QWERTY.
+        let keys = [5, 4, 11, 2, 17, 45].map { PhysicalKey(code: UInt16($0)) }
+        let russian: [UInt16: String] = [5: "п", 4: "р", 11: "и", 2: "в", 17: "е", 45: "т"]
+        let english: [UInt16: String] = [5: "g", 4: "h", 11: "b", 2: "d", 17: "t", 45: "n"]
+        XCTAssertEqual(LayoutConverter.convert(keys) { russian[$0.code] }, "привет")
+        XCTAssertEqual(LayoutConverter.convert(keys) { english[$0.code] }, "ghbdtn")
+    }
+
+    func testConversionRejectsMissingTranslation() {
+        XCTAssertNil(LayoutConverter.convert([PhysicalKey(code: 0)]) { _ in nil })
+        XCTAssertNil(LayoutConverter.convert([]) { _ in "a" })
+    }
+
+    func testDoubleShiftOnlyMatchesOnSecondRelease() {
+        var recognizer = DoubleShiftRecognizer()
+        XCTAssertFalse(recognizer.process(.shiftDown, at: 0))
+        XCTAssertFalse(recognizer.process(.shiftUp, at: 0.05))
+        XCTAssertFalse(recognizer.process(.shiftDown, at: 0.14))
+        XCTAssertTrue(recognizer.process(.shiftUp, at: 0.18))
+        XCTAssertFalse(recognizer.process(.shiftUp, at: 0.19))
+    }
+
+    func testNormalShiftChordDoesNotTriggerGesture() {
+        var recognizer = DoubleShiftRecognizer()
+        recognizer.process(.shiftDown, at: 0)
+        recognizer.process(.otherKey, at: 0.05)
+        recognizer.process(.shiftUp, at: 0.10)
+        recognizer.process(.shiftDown, at: 0.15)
+        XCTAssertFalse(recognizer.process(.shiftUp, at: 0.20))
+    }
+
+    func testLateAndLongShiftTapsDoNotTriggerGesture() {
+        var recognizer = DoubleShiftRecognizer()
+        recognizer.process(.shiftDown, at: 0)
+        recognizer.process(.shiftUp, at: 0.10)
+        recognizer.process(.shiftDown, at: 0.50)
+        XCTAssertFalse(recognizer.process(.shiftUp, at: 0.80))
+        recognizer.process(.shiftDown, at: 0.90)
+        XCTAssertFalse(recognizer.process(.shiftUp, at: 0.95))
+    }
+}
+
+extension InputCoreTests {
+    func testTypedTokenPreservesOneTrailingSpaceAndStartsNextWord() {
+        var token = TypedToken()
+        let key = PhysicalKey(code: 0)
+        token.append(key, translated: "a", sourceID: "EN")
+        token.append(key, translated: "b", sourceID: "EN")
+        token.append(PhysicalKey(code: 49), translated: " ", sourceID: "EN")
+        XCTAssertEqual(token.snapshot?.visibleText, "ab ")
+        token.append(key, translated: "c", sourceID: "EN")
+        XCTAssertEqual(token.snapshot?.visibleText, "c")
+    }
+
+    func testUncertainWordCannotBeReconstructedFromAFollowingSuffix() {
+        var token = TypedToken()
+        token.append(PhysicalKey(code: 0), translated: "a", sourceID: "EN")
+        token.invalidate()
+        token.append(PhysicalKey(code: 11), translated: "b", sourceID: "EN")
+        XCTAssertNil(token.snapshot)
+        XCTAssertFalse(token.isEmptyAtBoundary)
+        token.append(PhysicalKey(code: 49), translated: " ", sourceID: "EN")
+        XCTAssertTrue(token.isEmptyAtBoundary)
+        token.append(PhysicalKey(code: 8), translated: "c", sourceID: "EN")
+        XCTAssertEqual(token.snapshot?.text, "c")
+    }
+
+    func testBackspaceClearsOptionalSeparatorThenLetter() {
+        var token = TypedToken()
+        token.append(PhysicalKey(code: 0), translated: "a", sourceID: "EN")
+        token.append(PhysicalKey(code: 11), translated: "b", sourceID: "EN")
+        token.append(PhysicalKey(code: 49), translated: " ", sourceID: "EN")
+        token.deleteLast()
+        XCTAssertEqual(token.snapshot?.visibleText, "ab")
+        token.deleteLast()
+        XCTAssertEqual(token.snapshot?.text, "a")
+        token.deleteLast()
+        XCTAssertNil(token.snapshot)
+    }
+}
