@@ -83,3 +83,24 @@ extension InputCoreTests {
         XCTAssertNil(token.snapshot)
     }
 }
+
+extension InputCoreTests {
+    func testVisibleWordConversionPreservesCaseAndRejectsAmbiguousMappings() {
+        let lower = PhysicalKey(code: 0)
+        let upper = PhysicalKey(code: 0, modifiers: .shift)
+        let duplicate = PhysicalKey(code: 1)
+        let source: (PhysicalKey) -> String? = { key in key == upper ? "A" : "a" }
+        let destination: (PhysicalKey) -> String? = { key in
+            if key == upper { return "Ф" }
+            return key == duplicate ? "ы" : "ф"
+        }
+        XCTAssertEqual(
+            LayoutConverter.convertVisibleWord("Aa", candidates: [lower, upper], source: source, destination: destination),
+            "Фф"
+        )
+        XCTAssertNil(LayoutConverter.convertVisibleWord("a", candidates: [lower, duplicate], source: source, destination: destination))
+        XCTAssertNil(LayoutConverter.convertVisibleWord("a1", candidates: [lower], source: source, destination: destination))
+        XCTAssertNil(LayoutConverter.convertVisibleWord("b", candidates: [lower], source: source, destination: destination))
+        XCTAssertNil(LayoutConverter.convertVisibleWord("a", candidates: [lower], source: source, destination: source))
+    }
+}

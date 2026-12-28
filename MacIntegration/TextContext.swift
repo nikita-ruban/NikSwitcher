@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
+import OSLog
 
 /// Verifies an exact, small suffix at a collapsed caret before and after a correction.
 /// No full-document values are retrieved when the editor lacks a bounded-range API,
@@ -12,18 +13,32 @@ struct TextContext {
     let caret: Int
     let selectionLength: Int
 
-    static func focused(allowSelection: Bool = false) -> TextContext? {
+    private static let logger = Logger(subsystem: "com.nikitaruban.nikswitcher", category: "TextContext")
+
+    static func focused(allowSelection: Bool = false, diagnose: Bool = false) -> TextContext? {
         guard AXIsProcessTrusted(), !IsSecureEventInputEnabled(),
-              let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
+              let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
+            if diagnose { logger.notice("Focused field unavailable: access, secure input or foreground") }
+            return nil
+        }
         let application = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(application, 0.12)
-        guard let raw = attribute(application, kAXFocusedUIElementAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
+        guard let raw = attribute(application, kAXFocusedUIElementAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID() else {
+            if diagnose { logger.notice("Focused AX element unavailable") }
+            return nil
+        }
         let element = raw as! AXUIElement
         // Reject secure fields, read-only/non-text controls and ambiguous selections.
         guard let role = attribute(element, kAXRoleAttribute) as? String,
               [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role),
-              attribute(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole,
-              let range = selection(of: element), range.length >= 0, (allowSelection || range.length == 0), range.location >= 0 else { return nil }
+              attribute(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else {
+            if diagnose { logger.notice("Focused element is not a supported non-secure text field") }
+            return nil
+        }
+        guard let range = selection(of: element), range.length >= 0, (allowSelection || range.length == 0), range.location >= 0 else {
+            if diagnose { logger.notice("Focused field selection unavailable or non-empty") }
+            return nil
+        }
         return TextContext(element: element, pid: app.processIdentifier, caret: range.location, selectionLength: range.length)
     }
 
@@ -38,6 +53,27 @@ struct TextContext {
                   previous.unicodeScalars.allSatisfy({ !CharacterSet.alphanumerics.contains($0) && !"_-@./'".unicodeScalars.contains($0) }) else { return false }
         }
         return true
+    }
+
+    /// Read at most one word and its boundary, on explicit correction only.
+    /// A trailing space is kept when the user has just completed the word.
+    func wordBeforeCaret() -> (word: String, separator: String)? {
+        guard selectionLength == 0, caret > 0 else { return nil }
+        let length = min(caret, 66)
+        guard let tail = string(in: CFRange(location: caret - length, length: length)) else { return nil }
+        let separator = tail.hasSuffix(" ") ? " " : ""
+        let before = separator.isEmpty ? tail[...] : tail.dropLast()
+        let word = String(before.reversed().prefix {
+            $0.utf16.count == 1 && $0.unicodeScalars.allSatisfy { CharacterSet.letters.contains($0) }
+        }.reversed())
+        guard !word.isEmpty, word.utf16.count <= 64,
+              containsSuffix(word + separator, requiringWordBoundary: true) else { return nil }
+        // Do not infer a complete word when the next character is another letter.
+        if separator.isEmpty, let next = string(in: CFRange(location: caret, length: 1)),
+           next.unicodeScalars.contains(where: { CharacterSet.alphanumerics.contains($0) || "_-@./'".unicodeScalars.contains($0) }) {
+            return nil
+        }
+        return (word, separator)
     }
 
     func select(location: Int, length: Int) -> Bool {

@@ -39,6 +39,31 @@ public struct PhysicalKey: Equatable, Sendable {
 /// Conversion operates on physical keys, not a hard-coded character substitution table.
 /// The system adapter supplies the translation for each selected keyboard source.
 public enum LayoutConverter {
+    /// Reconstructs an unambiguous layout conversion from a verified visible word.
+    /// Each mapping is derived from the two actual system keyboard layouts.
+    public static func convertVisibleWord(
+        _ word: String, candidates: [PhysicalKey],
+        source: (PhysicalKey) -> String?, destination: (PhysicalKey) -> String?
+    ) -> String? {
+        guard !word.isEmpty, word.utf16.count <= 64,
+              word.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) }) else { return nil }
+
+        var mapping: [String: Set<String>] = [:]
+        for key in candidates {
+            guard let from = source(key), from.utf16.count == 1,
+                  let to = destination(key), to.utf16.count == 1 else { continue }
+            mapping[from, default: []].insert(to)
+        }
+        var result = ""
+        for character in word {
+            guard let possibilities = mapping[String(character)], possibilities.count == 1,
+                  let converted = possibilities.first,
+                  converted.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) }) else { return nil }
+            result.append(converted)
+        }
+        return result == word ? nil : result
+    }
+
     public static func convert(
         _ keys: [PhysicalKey],
         using translate: (PhysicalKey) -> String?

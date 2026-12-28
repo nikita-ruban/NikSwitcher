@@ -2,9 +2,12 @@ import ApplicationServices
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
+import OSLog
 
 @MainActor
 struct CorrectionExecutor {
+    private let logger = Logger(subsystem: "com.nikitaruban.nikswitcher", category: "Replacement")
+
     enum Outcome {
         case applied(TextContext)
         case refused
@@ -21,7 +24,10 @@ struct CorrectionExecutor {
               !original.isEmpty, !replacement.isEmpty,
               let current = TextContext.focused(), current.sameField(as: context), current.caret == context.caret,
               current.containsSuffix(original, requiringWordBoundary: true), isCurrent(),
-              !IsSecureEventInputEnabled() else { return .refused }
+              !IsSecureEventInputEnabled() else {
+            logger.notice("Replacement refused: context or suffix changed")
+            return .refused
+        }
         let location = context.caret - original.utf16.count
         if !current.select(location: location, length: original.utf16.count) {
             // Some editors provide a readable AX range but not a writable one.
@@ -47,6 +53,7 @@ struct CorrectionExecutor {
         guard let confirmed = TextContext.focused(allowSelection: true), confirmed.sameField(as: selected),
               confirmed.matchesSelection(original, startingAt: location), isCurrent() else { return .refused }
         let direct = confirmed.replaceSelection(with: replacement)
+        logger.notice("AX replacement result: \(direct.rawValue, privacy: .public)")
         if direct != .success {
             // Fall back only if the editor explicitly rejected the write and the same
             // selection still exists. Other errors may have occurred after mutation.
@@ -61,8 +68,13 @@ struct CorrectionExecutor {
         let expectedCaret = location + replacement.utf16.count
         for _ in 0..<12 {
             guard isCurrent(), !IsSecureEventInputEnabled() else { return .uncertain }
-            if let result = TextContext.focused(), result.sameField(as: context), result.caret == expectedCaret,
-               result.containsSuffix(replacement) { return .applied(result) }
+            if let result = TextContext.focused(allowSelection: true), result.sameField(as: context) {
+                if result.caret == expectedCaret, result.containsSuffix(replacement) { return .applied(result) }
+                if direct == .success, result.matchesSelection(replacement, startingAt: location) {
+                    // AX writes may leave the replacement selected.
+                    _ = result.select(location: expectedCaret, length: 0)
+                }
+            }
             try? await Task.sleep(for: .milliseconds(12))
         }
         return .uncertain

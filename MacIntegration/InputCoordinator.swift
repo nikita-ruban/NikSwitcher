@@ -26,7 +26,14 @@ final class InputCoordinator {
     private var undo: UndoRecord?
     private(set) var monitoring = false
     var isActiveOrStarting: Bool { tap != nil }
-    private(set) var status = "Monitoring is off"
+    private(set) var status = "Monitoring is off" {
+        didSet {
+            // Diagnostics record the stage only; never the typed or corrected text.
+            if status != oldValue, status != "Ready" {
+                logger.notice("Input status: \(self.status, privacy: .public)")
+            }
+        }
+    }
 
     private struct UndoRecord {
         let original: String
@@ -189,7 +196,7 @@ final class InputCoordinator {
             guard let self, let tap else { return false }
             return self.generation == generation && self.monitoring && tap.latestRevision == revision
         }
-        logger.info("Manual correction requested")
+        logger.notice("Manual correction requested; buffered word: \(self.token.snapshot != nil, privacy: .public), undo available: \(self.undo != nil, privacy: .public)")
         let previousUndo = undo
         let snapshot = token.snapshot
         let emptyAtBoundary = token.isEmptyAtBoundary
@@ -202,7 +209,7 @@ final class InputCoordinator {
             guard let self else { return }
             defer { self.operation = false }
             guard current(), !IsSecureEventInputEnabled(),
-                  let context = TextContext.focused(), self.observedPID == context.pid else {
+                  let context = TextContext.focused(diagnose: true), self.observedPID == context.pid else {
                 self.status = "No verified editable field"
                 return
             }
@@ -228,6 +235,14 @@ final class InputCoordinator {
                       context.containsSuffix(snapshot.visibleText, requiringWordBoundary: true) {
                 await self.apply(original: snapshot.visibleText, replacement: converted + snapshot.separator,
                                  context: context, source: source, destination: destination, isUndo: false, isCurrent: current)
+            } else if let visible = context.wordBeforeCaret(),
+                      let language = source.language,
+                      let destination = self.layouts.source(for: language.alternative),
+                      let converted = self.layouts.convertVisibleWord(visible.word, from: source, to: destination) {
+                self.logger.notice("Using verified visible word for manual correction")
+                await self.apply(original: visible.word + visible.separator,
+                                 replacement: converted + visible.separator, context: context,
+                                 source: source, destination: destination, isUndo: false, isCurrent: current)
             } else if emptyAtBoundary, let language = source.language,
                       let destination = self.layouts.source(for: language.alternative),
                       current(), self.layouts.select(destination) {

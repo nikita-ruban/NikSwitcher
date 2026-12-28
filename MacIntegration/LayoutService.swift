@@ -57,6 +57,18 @@ struct LayoutService {
         return String(decoding: output.prefix(Int(actualLength)), as: UTF16.self)
     }
 
+    func convertVisibleWord(_ word: String, from source: Source, to destination: Source) -> String? {
+        // The ANSI letter, digit and punctuation rows; exclude navigation,
+        // function and keypad keys. Shift covers capital letters.
+        let codes: [UInt16] = Array(0...35) + [37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 50]
+        let candidates = codes.flatMap { code in
+            [PhysicalKey(code: code), PhysicalKey(code: code, modifiers: .shift)]
+        }
+        return LayoutConverter.convertVisibleWord(word, candidates: candidates,
+            source: { translate($0, in: source) },
+            destination: { translate($0, in: destination) })
+    }
+
     private func availableSources() -> [Source] {
         guard let list = TISCreateInputSourceList(nil, false)?.takeRetainedValue() as? [TISInputSource] else { return [] }
         return list.compactMap(describe).filter {
