@@ -4,6 +4,7 @@ import Foundation
 /// Raw values are stable because the user preference is persisted.
 public enum CorrectionShortcut: String, CaseIterable, Sendable {
     case doubleShift
+    case tab
     case f12
     case f18
     case controlShiftSpace
@@ -12,6 +13,7 @@ public enum CorrectionShortcut: String, CaseIterable, Sendable {
     public func displayName(russian: Bool) -> String {
         switch self {
         case .doubleShift: russian ? "Двойной Shift" : "Double Shift"
+        case .tab: "Tab"
         case .f12: "F12"
         case .f18: "F18"
         case .controlShiftSpace: "Ctrl + Shift + Space"

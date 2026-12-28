@@ -24,6 +24,7 @@ final class InputCoordinator {
     private var recognizer = DoubleShiftRecognizer()
     private var token = TypedToken()
     private var observedWordCount = 0
+    private var recentBoundaryWord = false
     private var recoveryBlocked = false
     private var lastAutomaticDiagnostic: String?
     private var observedPID: pid_t?
@@ -102,12 +103,14 @@ final class InputCoordinator {
 
     private func resetWord() {
         token.reset()
+        recentBoundaryWord = false
         observedWordCount = 0
         recoveryBlocked = false
     }
 
     private func invalidateWord() {
         token.invalidate()
+        recentBoundaryWord = false
         observedWordCount = 0
         recoveryBlocked = true
         pendingCorrection = nil
@@ -207,12 +210,20 @@ final class InputCoordinator {
         status = "Monitoring is off"
     }
 
+    func foregroundChanged() {
+        guard shortcut == .tab, let tap,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier != observedPID else { return }
+        tap.setTabEligible(false, revision: tap.latestRevision)
+        if !operation { reset() }
+    }
+
     func inputSourceChanged() {
         let source = layouts.currentSource()
         let identifier = source?.identifier
         tap?.setSourceSupported(source?.language != nil)
         if let source, let language = source.language { preferredSources[language] = source.identifier }
         if !operation, identifier != activeSourceID {
+            if let tap { tap.setTabEligible(false, revision: tap.latestRevision) }
             resetWord()
             pendingShortcut = false
             recognizer = DoubleShiftRecognizer()
@@ -236,12 +247,20 @@ final class InputCoordinator {
         lastRevision = 0
     }
 
+    private func refreshTabEligibility(revision: UInt64) {
+        guard shortcut == .tab, let tap else { return }
+        let eligible = !operation && (undo != nil || (trackedField != nil &&
+            (token.snapshot != nil || recentBoundaryWord || (!recoveryBlocked && observedWordCount > 0))))
+        tap.setTabEligible(eligible, revision: revision)
+    }
+
     private func receive(_ event: KeyboardEventTap.Event) {
         guard monitoring else { return }
         if lastRevision != 0 && event.revision != lastRevision + 1 {
             reset()
         }
         lastRevision = event.revision
+        defer { refreshTabEligibility(revision: event.revision) }
         guard !operation else {
             // The event still reaches its editor. Its revision invalidates any
             // pending transaction; do not retain a partial subsequent word.
@@ -329,6 +348,7 @@ final class InputCoordinator {
         if let trackedField, !field.sameField(as: trackedField) { resetWord(); clearLanguageContext(); suppressed = nil }
         trackedField = field
         if event.code == UInt16(kVK_Delete) {
+            recentBoundaryWord = false
             pendingCorrection = nil
             token.deleteLast()
             if observedWordCount > 0 { observedWordCount -= 1 } else { recoveryBlocked = true }
@@ -351,6 +371,7 @@ final class InputCoordinator {
             let precedingCorrection = pendingCorrection
             pendingCorrection = nil
             let eligible = !recoveryBlocked && count >= 1 && count <= 64
+            recentBoundaryWord = eligible
             observedWordCount = 0
             recoveryBlocked = false
             if eligible {
@@ -361,6 +382,7 @@ final class InputCoordinator {
                 automaticDiagnostic("boundary without eligible word")
             }
         } else if isWordCharacter {
+            recentBoundaryWord = false
             // Recover at a confirmed fresh document/selection after Cmd-A,
             // deletion or an earlier navigation command invalidated the token.
             if recoveryBlocked, observedWordCount == 0,
@@ -520,7 +542,7 @@ final class InputCoordinator {
 
             guard original != replacement else { return }
             self.operation = true
-            defer { self.operation = false }
+            defer { self.operation = false; self.refreshTabEligibility(revision: revision) }
             self.resetWord()
             self.pendingCorrection = nil
             self.undo = nil
@@ -550,6 +572,7 @@ final class InputCoordinator {
         let snapshot = token.snapshot
         let emptyAtBoundary = token.isEmptyAtBoundary
         let originalField = trackedField
+        let requiresTrackedField = shortcut == .tab
         resetWord()
         pendingCorrection = nil
         undo = nil
@@ -557,9 +580,14 @@ final class InputCoordinator {
         // The callback has returned, and the correction shortcut has been released.
         Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { self.operation = false }
+            defer { self.operation = false; self.refreshTabEligibility(revision: revision) }
             guard current(), !IsSecureEventInputEnabled(),
                   let context = TextContext.focused(allowSelection: true, diagnose: true), self.observedPID == context.pid else {
+                self.status = "No verified editable field"
+                return
+            }
+            if requiresTrackedField, previousUndo == nil,
+               originalField.map({ context.sameField(as: $0) }) != true {
                 self.status = "No verified editable field"
                 return
             }
@@ -604,7 +632,7 @@ final class InputCoordinator {
                 await self.apply(original: visible.word + visible.separator,
                                  replacement: converted + visible.separator, context: context,
                                  source: source, destination: destination, isUndo: false, isCurrent: current)
-            } else if emptyAtBoundary, let language = source.language,
+            } else if !requiresTrackedField, emptyAtBoundary, let language = source.language,
                       let destination = self.destination(for: language.alternative),
                       current(), self.layouts.select(destination) {
                 self.activeSourceID = destination.identifier

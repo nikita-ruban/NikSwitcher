@@ -142,7 +142,9 @@ struct SettingsView: View {
                 Text(tr("Клавиатура", "Keyboard shortcuts")).font(.system(size: 15, weight: .semibold))
                 card {
                     row(tr("Исправить / отменить", "Correct / undo"),
-                        tr("Исправляет последнее слово. Повтор отменяет.", "Corrects the last word. Repeat to undo.")) {
+                        controller.input.shortcut == .tab
+                            ? tr("Tab исправляет слово после набора. Повтор отменяет; в остальных случаях Tab работает обычно.", "Tab corrects a recently typed word. Repeat to undo; otherwise Tab works normally.")
+                            : tr("Исправляет последнее слово. Повтор отменяет.", "Corrects the last word. Repeat to undo.")) {
                         Picker("", selection: Binding(get: { controller.input.shortcut }, set: controller.selectShortcut)) {
                             ForEach(CorrectionShortcut.allCases, id: \.self) { shortcut in
                                 Text(shortcut.displayName(russian: russian)).tag(shortcut)

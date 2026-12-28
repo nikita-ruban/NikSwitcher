@@ -15,6 +15,7 @@ final class AppController {
     var onChange: (() -> Void)?
     var hasKeyboardAccess: Bool { accessibilityGranted && inputMonitoringGranted }
     private var sourceObserver: NSObjectProtocol?
+    private var activationObserver: NSObjectProtocol?
     private(set) var sourceCode = "–"
     private(set) var supportsCorrection = false
     private(set) var sourceName = "Unknown layout"
@@ -41,6 +42,11 @@ final class AppController {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in self?.input.inputSourceChanged(); self?.refresh() }
+        }
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.input.foregroundChanged() }
         }
     }
 

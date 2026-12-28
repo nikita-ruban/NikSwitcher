@@ -22,6 +22,7 @@ final class KeyboardEventTap: @unchecked Sendable {
 
     private let lock = NSLock()
     private var revision: UInt64 = 0
+    private var tabEligibleRevision: UInt64?
     private var runLoop: CFRunLoop?
     private var port: CFMachPort?
     private var stopped = false
@@ -46,10 +47,21 @@ final class KeyboardEventTap: @unchecked Sendable {
 
     var latestRevision: UInt64 { lock.withLock { revision } }
 
+    /// The main-thread observer arms Tab only for the latest observed input.
+    /// A navigation or focus event invalidates the eligibility immediately.
+    func setTabEligible(_ eligible: Bool, revision: UInt64) {
+        guard shortcut == .tab else { return }
+        lock.withLock {
+            guard self.revision == revision else { return }
+            tabEligibleRevision = eligible ? revision : nil
+        }
+    }
+
     func setSourceSupported(_ supported: Bool) {
         lock.withLock {
             guard sourceSupported != supported else { return }
             sourceSupported = supported
+            tabEligibleRevision = nil
         }
     }
 
@@ -101,6 +113,7 @@ final class KeyboardEventTap: @unchecked Sendable {
     private var shortcutKeyCode: UInt16? {
         switch shortcut {
         case .doubleShift: nil
+        case .tab: UInt16(kVK_Tab)
         case .f12, .controlShiftF12: UInt16(kVK_F12)
         case .f18: UInt16(kVK_F18)
         case .controlShiftSpace: UInt16(kVK_Space)
@@ -156,7 +169,9 @@ final class KeyboardEventTap: @unchecked Sendable {
         if let shortcutKeyCode, code == shortcutKeyCode {
             if type == .keyDown {
                 if shortcutKeyDown { return true }
-                if event.flags.intersection(Self.commandModifiers) == shortcutModifiers {
+                let tabEligible = shortcut != .tab || lock.withLock { tabEligibleRevision == revision }
+                if tabEligible, event.flags.intersection(Self.commandModifiers) == shortcutModifiers,
+                   !event.flags.contains(.maskSecondaryFn) {
                     shortcutKeyDown = true
                     return true
                 }
@@ -179,6 +194,7 @@ final class KeyboardEventTap: @unchecked Sendable {
         let next: UInt64? = lock.withLock {
             guard !stopped else { return nil }
             revision &+= 1
+            tabEligibleRevision = nil
             return revision
         }
         guard let next else { return }
