@@ -1,11 +1,13 @@
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
+import InputCore
 
-/// Read-only session tap on a separate run loop. It passes every event through.
-/// The callback captures only physical key information, never Unicode text.
+/// Session tap on a separate run loop. Ordinary input passes through. When a
+/// non-gesture shortcut is chosen, only its matching down/up events are consumed.
+/// The callback captures physical key information, never Unicode text.
 final class KeyboardEventTap: @unchecked Sendable {
-    enum Kind: Sendable { case keyDown, flagsChanged, mouseDown, reset }
+    enum Kind: Sendable { case keyDown, flagsChanged, mouseDown, reset, shortcut }
     struct Event: Sendable {
         let kind: Kind
         let code: UInt16
@@ -16,25 +18,29 @@ final class KeyboardEventTap: @unchecked Sendable {
     }
 
     static let syntheticMarker: Int64 = 0x4E_49_4B_53_57
+    static let commandModifiers: CGEventFlags = [.maskCommand, .maskControl, .maskShift, .maskAlternate]
 
     private let lock = NSLock()
     private var revision: UInt64 = 0
     private var runLoop: CFRunLoop?
     private var port: CFMachPort?
     private var stopped = false
+    private let shortcut: CorrectionShortcut
+    // Accessed only by the callback on the tap's run loop.
+    private var shortcutKeyDown = false
     private let onEvent: @Sendable (Event) -> Void
     private let onStatus: @Sendable (Bool) -> Void
 
-    init(onEvent: @escaping @Sendable (Event) -> Void, onStatus: @escaping @Sendable (Bool) -> Void) {
+    init(shortcut: CorrectionShortcut, onEvent: @escaping @Sendable (Event) -> Void,
+         onStatus: @escaping @Sendable (Bool) -> Void) {
+        self.shortcut = shortcut
         self.onEvent = onEvent
         self.onStatus = onStatus
     }
 
     var latestRevision: UInt64 { lock.withLock { revision } }
 
-    func start() {
-        Thread.detachNewThread { [self] in run() }
-    }
+    func start() { Thread.detachNewThread { [self] in run() } }
 
     func stop() {
         let resources = lock.withLock { () -> (CFMachPort?, CFRunLoop?) in
@@ -47,14 +53,15 @@ final class KeyboardEventTap: @unchecked Sendable {
     }
 
     private func run() {
-        let observed: [CGEventType] = [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let observed: [CGEventType] = [.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown]
         let mask = observed.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
         guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
+            tap: .cgSessionEventTap, place: .headInsertEventTap,
+            options: shortcut.usesDoubleShift ? .listenOnly : .defaultTap,
             eventsOfInterest: mask, callback: { _, type, event, context in
                 guard let context else { return Unmanaged.passUnretained(event) }
-                Unmanaged<KeyboardEventTap>.fromOpaque(context).takeUnretainedValue().receive(type, event)
-                return Unmanaged.passUnretained(event)
+                let consumed = Unmanaged<KeyboardEventTap>.fromOpaque(context).takeUnretainedValue().receive(type, event)
+                return consumed ? nil : Unmanaged.passUnretained(event)
             }, userInfo: Unmanaged.passUnretained(self).toOpaque()
         ), let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
             onStatus(false)
@@ -78,25 +85,60 @@ final class KeyboardEventTap: @unchecked Sendable {
         onStatus(false)
     }
 
-    private func receive(_ type: CGEventType, _ event: CGEvent) {
-        if event.getIntegerValueField(.eventSourceUserData) == Self.syntheticMarker { return }
+    private var shortcutKeyCode: UInt16? {
+        switch shortcut {
+        case .doubleShift: nil
+        case .f12, .controlShiftF12: UInt16(kVK_F12)
+        case .f18: UInt16(kVK_F18)
+        case .controlShiftSpace: UInt16(kVK_Space)
+        }
+    }
+
+    private var shortcutModifiers: CGEventFlags {
+        switch shortcut {
+        case .controlShiftSpace, .controlShiftF12: [.maskControl, .maskShift]
+        default: []
+        }
+    }
+
+    private func receive(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        if event.getIntegerValueField(.eventSourceUserData) == Self.syntheticMarker { return false }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            shortcutKeyDown = false
             emit(.reset, event)
             if type == .tapDisabledByTimeout, let tap = lock.withLock({ port }) {
                 CGEvent.tapEnable(tap: tap, enable: true)
             } else {
-                // A user-disabled tap stays disabled until explicitly restarted.
                 stop()
             }
-            return
+            return false
         }
-        if IsSecureEventInputEnabled() { emit(.reset, event); return }
+        if IsSecureEventInputEnabled() {
+            shortcutKeyDown = false
+            emit(.reset, event)
+            return false
+        }
+        let code = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
+        if let shortcutKeyCode, code == shortcutKeyCode {
+            if type == .keyDown {
+                if shortcutKeyDown { return true }
+                if event.flags.intersection(Self.commandModifiers) == shortcutModifiers {
+                    shortcutKeyDown = true
+                    return true
+                }
+            } else if type == .keyUp, shortcutKeyDown {
+                shortcutKeyDown = false
+                emit(.shortcut, event)
+                return true
+            }
+        }
         switch type {
         case .keyDown: emit(.keyDown, event)
         case .flagsChanged: emit(.flagsChanged, event)
         case .leftMouseDown, .rightMouseDown, .otherMouseDown: emit(.mouseDown, event)
         default: break
         }
+        return false
     }
 
     private func emit(_ kind: Kind, _ event: CGEvent) {

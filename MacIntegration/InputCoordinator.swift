@@ -3,6 +3,7 @@ import Carbon.HIToolbox
 import CoreGraphics
 import InputCore
 import Observation
+import OSLog
 
 @MainActor
 @Observable
@@ -10,6 +11,9 @@ final class InputCoordinator {
     private let layouts = LayoutService()
     private let permissions = PermissionService()
     private let executor = CorrectionExecutor()
+    private let logger = Logger(subsystem: "com.nikitaruban.nikswitcher", category: "Input")
+    private var pendingShortcut = false
+    private(set) var shortcut: CorrectionShortcut = .doubleShift
     private var tap: KeyboardEventTap?
     private var recognizer = DoubleShiftRecognizer()
     private var token = TypedToken()
@@ -32,6 +36,14 @@ final class InputCoordinator {
         let context: TextContext
     }
 
+    func setShortcut(_ shortcut: CorrectionShortcut) {
+        guard self.shortcut != shortcut else { return }
+        let wasActive = isActiveOrStarting
+        if wasActive { stop() }
+        self.shortcut = shortcut
+        if wasActive { start() }
+    }
+
     func start() {
         guard tap == nil else { return }
         let access = permissions.status()
@@ -42,7 +54,7 @@ final class InputCoordinator {
         reset()
         generation &+= 1
         let session = generation
-        let eventTap = KeyboardEventTap(onEvent: { [weak self] event in
+        let eventTap = KeyboardEventTap(shortcut: shortcut, onEvent: { [weak self] event in
             DispatchQueue.main.async { [weak self] in
                 guard self?.generation == session else { return }
                 self?.receive(event)
@@ -51,7 +63,8 @@ final class InputCoordinator {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.generation == session else { return }
                 self.monitoring = enabled
-                self.status = enabled ? "Ready · Double Shift" : "Keyboard monitor unavailable"
+                self.logger.info("Keyboard tap active: \(enabled, privacy: .public)")
+                self.status = enabled ? "Ready" : "Keyboard monitor unavailable"
                 if !enabled { self.reset(); self.tap = nil }
             }
         })
@@ -73,6 +86,7 @@ final class InputCoordinator {
         let identifier = layouts.currentSource()?.identifier
         if !operation, identifier != activeSourceID {
             token.reset()
+            pendingShortcut = false
             recognizer = DoubleShiftRecognizer()
             if identifier != undo?.targetSourceID { undo = nil }
         }
@@ -81,6 +95,7 @@ final class InputCoordinator {
 
     private func reset() {
         recognizer = DoubleShiftRecognizer()
+        pendingShortcut = false
         token.reset()
         undo = nil
         observedPID = nil
@@ -110,15 +125,32 @@ final class InputCoordinator {
             reset(); status = "Unsupported input source"; return
         }
         if activeSourceID != source.identifier {
-            token.reset(); undo = nil; recognizer = DoubleShiftRecognizer()
+            token.reset(); undo = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer()
             activeSourceID = source.identifier
         }
         if event.kind == .mouseDown {
-            token.reset(); undo = nil; trackedField = nil; recognizer = DoubleShiftRecognizer(); return
+            token.reset(); undo = nil; trackedField = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer(); return
         }
         let flags = CGEventFlags(rawValue: event.flags)
+        if event.kind == .shortcut {
+            recognizer = DoubleShiftRecognizer()
+            pendingShortcut = !flags.intersection(KeyboardEventTap.commandModifiers).isEmpty
+            if !pendingShortcut { beginCorrection(source: source, revision: event.revision) }
+            return
+        }
+        if pendingShortcut {
+            if event.kind == .flagsChanged {
+                if flags.intersection(KeyboardEventTap.commandModifiers).isEmpty {
+                    pendingShortcut = false
+                    beginCorrection(source: source, revision: event.revision)
+                }
+                return
+            }
+            // Any other keystroke or context change cancels a held shortcut.
+            pendingShortcut = false
+        }
         if event.kind == .flagsChanged {
-            if [UInt16(kVK_Shift), UInt16(kVK_RightShift)].contains(event.code),
+            if shortcut.usesDoubleShift, [UInt16(kVK_Shift), UInt16(kVK_RightShift)].contains(event.code),
                flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskSecondaryFn]).isEmpty {
                 let gesture: DoubleShiftRecognizer.Event = flags.contains(.maskShift) ? .shiftDown : .shiftUp
                 if recognizer.process(gesture, at: event.timestamp) {
@@ -147,7 +179,7 @@ final class InputCoordinator {
         let key = PhysicalKey(code: event.code, modifiers: modifiers)
         guard let character = layouts.translate(key, in: source) else { token.invalidate(); return }
         token.append(key, translated: character, sourceID: source.identifier)
-        status = "Ready · Double Shift"
+        status = "Ready"
     }
 
     private func beginCorrection(source: LayoutService.Source, revision: UInt64) {
@@ -157,6 +189,7 @@ final class InputCoordinator {
             guard let self, let tap else { return false }
             return self.generation == generation && self.monitoring && tap.latestRevision == revision
         }
+        logger.info("Manual correction requested")
         let previousUndo = undo
         let snapshot = token.snapshot
         let emptyAtBoundary = token.isEmptyAtBoundary
@@ -164,7 +197,7 @@ final class InputCoordinator {
         token.reset()
         undo = nil
         operation = true
-        // The callback has returned, and the second Shift has been released.
+        // The callback has returned, and the correction shortcut has been released.
         Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.operation = false }
@@ -233,7 +266,8 @@ final class InputCoordinator {
                     undo = UndoRecord(original: original, replacement: replacement, originalSourceID: source.identifier,
                                       targetSourceID: destination.identifier, context: correctedContext)
                 }
-                status = isUndo ? "Undone · ready" : "Corrected · Double Shift to undo"
+                logger.info("Correction completed, undo: \(isUndo, privacy: .public)")
+                status = isUndo ? "Undone · ready" : "Corrected · shortcut to undo"
                 return
             }
             try? await Task.sleep(for: .milliseconds(12))

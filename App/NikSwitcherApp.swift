@@ -1,5 +1,6 @@
 import AppKit
 import Darwin
+import InputCore
 
 /// The lock is independent of the app bundle's location, so a Debug build and a
 /// copied .app cannot both monitor the keyboard in the same login session.
@@ -103,7 +104,6 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
         menu.addItem(.separator())
 
         if controller.hasKeyboardAccess {
-            menu.addItem(action(tr("Двойной Shift — исправление / отмена", "Double Shift — correct / undo"), nil))
             menu.addItem(action(controller.input.isActiveOrStarting
                                   ? tr("Приостановить", "Pause")
                                   : tr("Включить", "Enable"), #selector(toggleMonitoring)))
@@ -113,6 +113,23 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
                 menu.addItem(action(tr("Запросить мониторинг ввода", "Request Input Monitoring"), #selector(requestMonitoring)))
             }
         }
+        menu.addItem(.separator())
+
+        let shortcuts = NSMenu()
+        shortcuts.autoenablesItems = false
+        for shortcut in CorrectionShortcut.allCases {
+            let item = action(shortcut.displayName(russian: russian), #selector(chooseShortcut(_:)))
+            item.representedObject = shortcut.rawValue
+            item.state = shortcut == controller.input.shortcut ? .on : .off
+            shortcuts.addItem(item)
+        }
+        let shortcutItem = NSMenuItem(
+            title: tr("Клавиша исправления", "Correction shortcut") + " · " + controller.input.shortcut.displayName(russian: russian),
+            action: nil, keyEquivalent: ""
+        )
+        shortcutItem.submenu = shortcuts
+        shortcutItem.isEnabled = true
+        menu.addItem(shortcutItem)
         menu.addItem(.separator())
 
         let diagnostics = NSMenu()
@@ -135,10 +152,13 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
         if !controller.hasKeyboardAccess { return tr("● Требуется разрешение", "● Permission required") }
         if controller.sourceCode == "–" { return tr("● Выберите EN или RU", "● Select EN or RU") }
         if !controller.input.monitoring {
+            if controller.input.status == "Keyboard monitor unavailable" {
+                return tr("○ Мониторинг недоступен", "○ Monitor unavailable")
+            }
             return controller.input.isActiveOrStarting ? tr("● Запуск…", "● Starting…") : tr("○ Приостановлено", "○ Paused")
         }
         switch controller.input.status {
-        case "Corrected · Double Shift to undo": return tr("✓ Исправлено · двойной Shift для отмены", "✓ Corrected · Double Shift to undo")
+        case "Corrected · shortcut to undo": return tr("✓ Исправлено · отмена: ", "✓ Corrected · undo: ") + controller.input.shortcut.displayName(russian: russian)
         case "Undone · ready": return tr("✓ Отменено", "✓ Undone")
         case "Layout switched": return tr("✓ Раскладка изменена", "✓ Layout switched")
         case "Protected or unavailable input", "No verified editable field": return tr("○ Поле недоступно для исправления", "○ Field unavailable")
@@ -166,6 +186,13 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
     }
 
     private func tr(_ ru: String, _ en: String) -> String { russian ? ru : en }
+
+    @objc private func chooseShortcut(_ item: NSMenuItem) {
+        guard let rawValue = item.representedObject as? String,
+              let shortcut = CorrectionShortcut(rawValue: rawValue) else { return }
+        controller.selectShortcut(shortcut)
+        rebuildMenu()
+    }
 
     @objc private func toggleMonitoring() { controller.toggleMonitoring(); rebuildMenu() }
     @objc private func openPermissions() { controller.openPrivacySettings() }

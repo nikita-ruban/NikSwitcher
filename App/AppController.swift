@@ -20,6 +20,10 @@ final class AppController {
     private(set) var conversionResult: String?
 
     init() {
+        if let rawValue = UserDefaults.standard.string(forKey: "correctionShortcut"),
+           let shortcut = CorrectionShortcut(rawValue: rawValue) {
+            input.setShortcut(shortcut)
+        }
         refresh()
         sourceObserver = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
@@ -45,6 +49,12 @@ final class AppController {
     func openPrivacySettings() { permissions.openSystemSettings() }
 
     func requestInputMonitoring() { permissions.requestInputMonitoring(); refresh() }
+
+    func selectShortcut(_ shortcut: CorrectionShortcut) {
+        UserDefaults.standard.set(shortcut.rawValue, forKey: "correctionShortcut")
+        input.setShortcut(shortcut)
+        onChange?()
+    }
 
     func toggleMonitoring() {
         refresh()
