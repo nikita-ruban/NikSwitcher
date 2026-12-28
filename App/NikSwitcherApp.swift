@@ -68,10 +68,16 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
         if controller.hasKeyboardAccess { controller.input.start() }
         rebuildMenu()
         #if DEBUG
-        let automaticProbe = ProcessInfo.processInfo.arguments.contains("--automatic-probe")
-        if automaticProbe || ProcessInfo.processInfo.arguments.contains("--integration-probe") {
+        let arguments = ProcessInfo.processInfo.arguments
+        let scenario: InputCoordinator.ProbeScenario
+        if arguments.contains("--short-probe") { scenario = .shortContext }
+        else if arguments.contains("--marketing-probe") { scenario = .marketing }
+        else if arguments.contains("--brand-probe") { scenario = .brandAlias }
+        else { scenario = .standard }
+        let automaticProbe = scenario != .standard || arguments.contains("--automatic-probe")
+        if automaticProbe || arguments.contains("--integration-probe") {
             Task { @MainActor [weak self] in
-                await self?.controller.input.runIntegrationProbe(automatic: automaticProbe)
+                await self?.controller.input.runIntegrationProbe(automatic: automaticProbe, scenario: scenario)
             }
         }
         #endif

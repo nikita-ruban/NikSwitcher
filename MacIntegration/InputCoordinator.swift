@@ -33,6 +33,8 @@ final class InputCoordinator {
     private var generation = 0
     private var undo: UndoRecord?
     private var suppressed: SuppressedCorrection?
+    private var precedingLanguage: KeyboardLanguage?
+    private var pendingShortWord: PendingShortWord?
     private(set) var monitoring = false
     var isActiveOrStarting: Bool { tap != nil }
     private(set) var status = "Monitoring is off" {
@@ -50,6 +52,14 @@ final class InputCoordinator {
         let originalSourceID: String
         let targetSourceID: String
         let context: TextContext
+    }
+
+    private struct PendingShortWord {
+        let original: String
+        let alternative: String
+        let sourceID: String
+        let field: TextFieldIdentity
+        let endCaret: Int?
     }
 
     private struct SuppressedCorrection {
@@ -78,6 +88,12 @@ final class InputCoordinator {
         resetWord()
         trackedField = nil
         suppressed = nil
+        clearLanguageContext()
+    }
+
+    private func clearLanguageContext() {
+        precedingLanguage = nil
+        pendingShortWord = nil
     }
 
     private func resetWord() {
@@ -90,6 +106,7 @@ final class InputCoordinator {
         token.invalidate()
         observedWordCount = 0
         recoveryBlocked = true
+        pendingShortWord = nil
     }
 
     private func automaticDiagnostic(_ message: String) {
@@ -166,6 +183,7 @@ final class InputCoordinator {
             recognizer = DoubleShiftRecognizer()
             if identifier != undo?.targetSourceID { undo = nil }
             suppressed = nil
+            clearLanguageContext()
         }
         activeSourceID = identifier
     }
@@ -176,6 +194,7 @@ final class InputCoordinator {
         resetWord()
         undo = nil
         suppressed = nil
+        clearLanguageContext()
         observedPID = nil
         trackedField = nil
         activeSourceID = nil
@@ -218,11 +237,11 @@ final class InputCoordinator {
         }
         preferredSources[language] = source.identifier
         if activeSourceID != source.identifier {
-            resetWord(); undo = nil; suppressed = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer()
+            resetWord(); clearLanguageContext(); undo = nil; suppressed = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer()
             activeSourceID = source.identifier
         }
         if event.kind == .mouseDown {
-            resetWord(); undo = nil; suppressed = nil; trackedField = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer(); return
+            resetWord(); clearLanguageContext(); undo = nil; suppressed = nil; trackedField = nil; pendingShortcut = false; recognizer = DoubleShiftRecognizer(); return
         }
         let flags = CGEventFlags(rawValue: event.flags)
         if event.kind == .shortcut {
@@ -264,9 +283,10 @@ final class InputCoordinator {
             automaticDiagnostic("focused text field unavailable")
             invalidateWord(); trackedField = nil; return
         }
-        if let trackedField, !field.sameField(as: trackedField) { resetWord(); suppressed = nil }
+        if let trackedField, !field.sameField(as: trackedField) { resetWord(); clearLanguageContext(); suppressed = nil }
         trackedField = field
         if event.code == UInt16(kVK_Delete) {
+            pendingShortWord = nil
             token.deleteLast()
             if observedWordCount > 0 { observedWordCount -= 1 } else { recoveryBlocked = true }
             return
@@ -285,12 +305,15 @@ final class InputCoordinator {
             let snapshot = token.snapshot
             let suppression = suppressed
             suppressed = nil
-            let eligible = !recoveryBlocked && count >= 3 && count <= 64
+            let precedingShortWord = pendingShortWord
+            pendingShortWord = nil
+            let eligible = !recoveryBlocked && count >= 1 && count <= 64
             observedWordCount = 0
             recoveryBlocked = false
             if eligible {
                 beginAutomatic(snapshot: snapshot, observedCount: count, field: field, source: source,
-                               revision: event.revision, suppression: suppression)
+                               revision: event.revision, suppression: suppression,
+                               precedingShortWord: precedingShortWord)
             } else {
                 automaticDiagnostic("boundary without eligible word")
             }
@@ -314,23 +337,42 @@ final class InputCoordinator {
 
     private func beginAutomatic(
         snapshot: TypedToken.Snapshot?, observedCount: Int, field: TextFieldIdentity, source: LayoutService.Source,
-        revision: UInt64, suppression: SuppressedCorrection?
+        revision: UInt64, suppression: SuppressedCorrection?,
+        precedingShortWord: PendingShortWord? = nil
     ) {
         guard automaticEnabled, let detector, let tap, tap.latestRevision == revision, !operation,
               let language = source.language, let destination = destination(for: language.alternative) else { return }
 
         let started = ContinuousClock.now
+        let languageContext = precedingLanguage
         var physical: (original: String, alternative: String)?
         if let snapshot, snapshot.sourceID == source.identifier, snapshot.separator == " ",
            snapshot.text.count == observedCount,
            let original = LayoutConverter.convert(snapshot.keys, using: { layouts.translate($0, in: source) }),
            original == snapshot.text,
            let alternative = LayoutConverter.convert(snapshot.keys, using: { layouts.translate($0, in: destination) }) {
-            guard detector.evaluate(original: original, alternative: alternative, source: language) == .correct else {
+            let decision = detector.evaluate(original: original, alternative: alternative, source: language,
+                                             precedingLanguage: languageContext)
+            if let replacement = decision.replacement(for: alternative) {
+                physical = (original, replacement)
+                if original.count <= 2 {
+                    // If the next keystroke supersedes this attempt, the short
+                    // word may still be verified together with the next word.
+                    pendingShortWord = PendingShortWord(original: original, alternative: replacement,
+                                                        sourceID: source.identifier, field: field, endCaret: nil)
+                }
+            } else if decision == .deferShort {
+                pendingShortWord = PendingShortWord(original: original, alternative: alternative,
+                                                    sourceID: source.identifier, field: field, endCaret: nil)
+                automaticDiagnostic("short word awaiting context")
+                return
+            } else {
+                if let confident = detector.contextLanguage(for: original, source: language) {
+                    precedingLanguage = confident
+                }
                 automaticDiagnostic("classifier preserved original")
                 return
             }
-            physical = (original, alternative)
         }
 
         guard TextContext.supportsAutomaticCorrection(in: field), tap.latestRevision == revision else {
@@ -370,13 +412,25 @@ final class InputCoordinator {
                        visible.separator == " ", visible.word.count == observedCount,
                        physical.map({ $0.original.lowercased() == visible.word.lowercased() }) ?? true,
                        let alternative = self.layouts.convertVisibleWord(visible.word, from: source, to: destination) {
-                        guard detector.evaluate(original: visible.word, alternative: alternative, source: language) == .correct else {
-                            self.automaticDiagnostic("classifier preserved verified word")
+                        let decision = detector.evaluate(original: visible.word, alternative: alternative, source: language,
+                                                         precedingLanguage: languageContext)
+                        if let replacement = decision.replacement(for: alternative) {
+                            confirmed = (context, visible.word, replacement)
+                            self.automaticDiagnostic("verified visible word recovered")
+                            break
+                        }
+                        if decision == .deferShort {
+                            self.pendingShortWord = PendingShortWord(original: visible.word, alternative: alternative,
+                                                                     sourceID: source.identifier, field: field,
+                                                                     endCaret: context.caret)
+                            self.automaticDiagnostic("short word awaiting context")
                             return
                         }
-                        confirmed = (context, visible.word, alternative)
-                        self.automaticDiagnostic("verified visible word recovered")
-                        break
+                        if let confident = detector.contextLanguage(for: visible.word, source: language) {
+                            self.precedingLanguage = confident
+                        }
+                        self.automaticDiagnostic("classifier preserved verified word")
+                        return
                     }
                 }
                 try? await Task.sleep(for: .milliseconds(5))
@@ -389,14 +443,30 @@ final class InputCoordinator {
                suppression.context.sameField(as: field),
                suppression.word == result.original.lowercased() { return }
 
+            var original = result.original + " "
+            var replacement = result.alternative + " "
+            if let precedingShortWord, precedingShortWord.sourceID == source.identifier,
+               result.context.sameField(as: precedingShortWord.field),
+               precedingShortWord.endCaret.map({ $0 + original.utf16.count == result.context.caret }) ?? true {
+                let combinedOriginal = precedingShortWord.original + " " + original
+                let combinedReplacement = precedingShortWord.alternative + " " + replacement
+                if combinedOriginal.utf16.count <= 65, combinedReplacement.utf16.count <= 65,
+                   result.context.containsSuffix(combinedOriginal, requiringWordBoundary: true) {
+                    original = combinedOriginal
+                    replacement = combinedReplacement
+                    self.automaticDiagnostic("short word confirmed by following word")
+                }
+            }
+
             self.operation = true
             defer { self.operation = false }
             self.resetWord()
+            self.pendingShortWord = nil
             self.undo = nil
             self.logger.notice("Automatic correction accepted")
-            await self.apply(original: result.original + " ", replacement: result.alternative + " ",
+            await self.apply(original: original, replacement: replacement,
                              context: result.context, source: source, destination: destination,
-                             isUndo: false, isCurrent: current)
+                             isUndo: false, automatic: true, isCurrent: current)
             if self.undo != nil {
                 let elapsed = started.duration(to: .now)
                 let milliseconds = Double(elapsed.components.seconds) * 1000
@@ -419,6 +489,7 @@ final class InputCoordinator {
         let emptyAtBoundary = token.isEmptyAtBoundary
         let originalField = trackedField
         resetWord()
+        pendingShortWord = nil
         undo = nil
         operation = true
         // The callback has returned, and the correction shortcut has been released.
@@ -483,9 +554,16 @@ final class InputCoordinator {
     }
 
     #if DEBUG
-    /// One-shot integration probe for a scratch editor containing the fixed
+    enum ProbeScenario: Equatable {
+        case standard
+        case shortContext
+        case marketing
+        case brandAlias
+    }
+
+    /// One-shot integration probe for a scratch editor containing a fixed
     /// test fixture. It invokes the normal correction and undo path.
-    func runIntegrationProbe(automatic: Bool = false) async {
+    func runIntegrationProbe(automatic: Bool = false, scenario: ProbeScenario = .standard) async {
         for _ in 0..<20 {
             if monitoring { break }
             try? await Task.sleep(for: .milliseconds(100))
@@ -500,22 +578,57 @@ final class InputCoordinator {
             return
         }
         let revision = tap.latestRevision
-        let fixture = language == .english ? "ghbdtn" : "руддщ"
+        let fixture: String
+        let prefix: String
+        let expectedReplacement: String
+        let codes: [Int]
+        let shifted: Set<Int>
+        switch scenario {
+        case .standard:
+            fixture = language == .english ? "ghbdtn" : "руддщ"
+            expectedReplacement = language == .english ? "привет" : "hello"
+            prefix = ""
+            codes = language == .english
+                ? [kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_B, kVK_ANSI_D, kVK_ANSI_T, kVK_ANSI_N]
+                : [kVK_ANSI_H, kVK_ANSI_E, kVK_ANSI_L, kVK_ANSI_L, kVK_ANSI_O]
+            shifted = []
+        case .shortContext:
+            guard automatic, language == .english else { return }
+            fixture = "vj;tn"
+            prefix = "b "
+            expectedReplacement = "и может"
+            codes = [kVK_ANSI_V, kVK_ANSI_J, kVK_ANSI_Semicolon, kVK_ANSI_T, kVK_ANSI_N]
+            shifted = []
+        case .marketing:
+            guard automatic, language == .russian else { return }
+            fixture = "СЕК"
+            prefix = ""
+            expectedReplacement = "CTR"
+            codes = [kVK_ANSI_C, kVK_ANSI_T, kVK_ANSI_R]
+            shifted = [0, 1, 2]
+        case .brandAlias:
+            guard automatic, language == .russian else { return }
+            fixture = "Пщщпдду"
+            prefix = ""
+            expectedReplacement = "Google"
+            codes = [kVK_ANSI_G, kVK_ANSI_O, kVK_ANSI_O, kVK_ANSI_G, kVK_ANSI_L, kVK_ANSI_L, kVK_ANSI_E]
+            shifted = [0]
+        }
+        let expectedOriginal = prefix + fixture + (automatic ? " " : "")
+        let expectedResult = expectedReplacement + (automatic ? " " : "")
         let selected = context.matchesSelection(fixture, startingAt: context.caret)
         if automatic {
-            guard automaticEnabled, context.containsSuffix(fixture + " ", requiringWordBoundary: true),
+            guard automaticEnabled, context.containsSuffix(expectedOriginal, requiringWordBoundary: true),
                   let field = TextContext.focusedField(), context.sameField(as: field) else {
                 logger.notice("Automatic probe: expected scratch word and space absent")
                 return
             }
-            let codes = language == .english
-                ? [kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_B, kVK_ANSI_D, kVK_ANSI_T, kVK_ANSI_N]
-                : [kVK_ANSI_H, kVK_ANSI_E, kVK_ANSI_L, kVK_ANSI_L, kVK_ANSI_O]
             var fixtureToken = TypedToken()
-            for code in codes {
-                let key = PhysicalKey(code: UInt16(code))
+            for (index, code) in codes.enumerated() {
+                let key = PhysicalKey(code: UInt16(code), modifiers: shifted.contains(index) ? .shift : [])
                 guard let text = layouts.translate(key, in: source) else { return }
-                fixtureToken.append(key, translated: text, sourceID: source.identifier)
+                fixtureToken.append(key, translated: text, sourceID: source.identifier,
+                                    allowLayoutPunctuation: language == .english)
             }
             fixtureToken.append(PhysicalKey(code: UInt16(kVK_Space)), translated: " ", sourceID: source.identifier)
             guard let snapshot = fixtureToken.snapshot, snapshot.visibleText == fixture + " ",
@@ -525,9 +638,17 @@ final class InputCoordinator {
             trackedField = field
             token = fixtureToken
             undo = nil
+            clearLanguageContext()
+            var precedingShort: PendingShortWord?
+            if scenario == .shortContext {
+                guard detector?.evaluate(original: "b", alternative: "и", source: .english) == .deferShort else { return }
+                precedingShort = PendingShortWord(original: "b", alternative: "и", sourceID: source.identifier,
+                                                  field: field, endCaret: context.caret - snapshot.visibleText.utf16.count)
+            }
             logger.notice("Automatic probe: starting correction")
             beginAutomatic(snapshot: snapshot, observedCount: snapshot.text.count, field: field,
-                           source: source, revision: revision, suppression: nil)
+                           source: source, revision: revision, suppression: nil,
+                           precedingShortWord: precedingShort)
             // beginAutomatic waits asynchronously for the delivered separator.
             for _ in 0..<20 {
                 if operation || undo != nil { break }
@@ -558,13 +679,15 @@ final class InputCoordinator {
             logger.notice("Integration probe: correction not confirmed")
             return
         }
+        let expectedMatch = undo.original == expectedOriginal && undo.replacement == expectedResult
+        logger.notice("Integration probe: expected corrected text matched: \(expectedMatch, privacy: .public)")
         logger.notice("Integration probe: correction confirmed; starting undo")
         beginCorrection(source: target, revision: revision)
         for _ in 0..<50 {
             if !operation { break }
             try? await Task.sleep(for: .milliseconds(40))
         }
-        if status == "Undone · ready" {
+        if status == "Undone · ready", expectedMatch {
             logger.notice("Integration probe: correction and undo passed")
         } else {
             logger.notice("Integration probe: undo not confirmed")
@@ -574,9 +697,11 @@ final class InputCoordinator {
 
     private func apply(original: String, replacement: String, context: TextContext,
                        source: LayoutService.Source, destination: LayoutService.Source, isUndo: Bool,
+                       automatic: Bool = false,
                        isCurrent: @escaping @MainActor () -> Bool) async {
         status = "Correcting…"
-        let outcome = await executor.replace(original: original, replacement: replacement, context: context, isCurrent: isCurrent)
+        let outcome = await executor.replace(original: original, replacement: replacement, context: context,
+                                             preferDirect: automatic, isCurrent: isCurrent)
         guard case .applied(let correctedContext) = outcome else {
             status = switch outcome {
             case .refused: "Correction skipped · context changed"
@@ -596,9 +721,15 @@ final class InputCoordinator {
             if layouts.currentSource()?.identifier == destination.identifier {
                 activeSourceID = destination.identifier
                 if isUndo {
+                    precedingLanguage = destination.language
+                    pendingShortWord = nil
                     suppressed = SuppressedCorrection(word: replacement.trimmingCharacters(in: .whitespaces).lowercased(),
                                                         sourceID: destination.identifier, context: correctedContext)
                 } else {
+                    let lastWord = replacement.split(whereSeparator: \.isWhitespace).last.map(String.init) ?? replacement
+                    if detector?.isNeutralTerm(lastWord) != true {
+                        precedingLanguage = destination.language
+                    }
                     undo = UndoRecord(original: original, replacement: replacement, originalSourceID: source.identifier,
                                       targetSourceID: destination.identifier, context: correctedContext)
                 }

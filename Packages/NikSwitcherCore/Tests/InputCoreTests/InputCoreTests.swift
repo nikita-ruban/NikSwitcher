@@ -145,6 +145,37 @@ extension InputCoreTests {
         XCTAssertNil(LayoutConverter.convertVisibleWord("h/", candidates: keys, source: original, destination: target))
     }
 
+    func testContextualShortWordsAndMarketingVocabulary() throws {
+        let detector = LanguageDetector(lexicon: try WordLexicon.loadBundled())
+
+        XCTAssertEqual(detector.evaluate(original: "b", alternative: "и", source: .english,
+                                         precedingLanguage: .russian), .correct)
+        XCTAssertEqual(detector.evaluate(original: "b", alternative: "и", source: .english,
+                                         precedingLanguage: .english), .deferShort)
+        XCTAssertEqual(detector.evaluate(original: "z", alternative: "я", source: .english), .deferShort)
+        XCTAssertEqual(detector.evaluate(original: "a", alternative: "ф", source: .english,
+                                         precedingLanguage: .russian), .keep(.shortWord))
+        XCTAssertEqual(detector.evaluate(original: "и", alternative: "b", source: .russian,
+                                         precedingLanguage: .english), .keep(.shortWord))
+        XCTAssertEqual(detector.evaluate(original: "ф", alternative: "a", source: .russian,
+                                         precedingLanguage: .english), .correct)
+        XCTAssertEqual(detector.evaluate(original: "yt", alternative: "не", source: .english,
+                                         precedingLanguage: .russian), .correct)
+
+        XCTAssertEqual(detector.contextLanguage(for: "работает", source: .russian), .russian)
+        XCTAssertNil(detector.contextLanguage(for: "LinkedIn", source: .english))
+        XCTAssertNil(detector.contextLanguage(for: "Ads", source: .english))
+        XCTAssertEqual(detector.evaluate(original: "СЕК", alternative: "CTR", source: .russian), .correct)
+        XCTAssertEqual(detector.evaluate(original: "КЩШ", alternative: "ROI", source: .russian), .correct)
+        XCTAssertEqual(detector.evaluate(original: "ДЕМ", alternative: "LTV", source: .russian), .correct)
+        XCTAssertEqual(detector.evaluate(original: "сек", alternative: "ctr", source: .russian), .keep(.knownOriginal))
+        XCTAssertEqual(detector.evaluate(original: "Пщщпду", alternative: "Google", source: .russian), .correct)
+        XCTAssertEqual(detector.evaluate(original: "Пщщпдду", alternative: "Googlle", source: .russian), .correctAs("Google"))
+        XCTAssertEqual(detector.evaluate(original: "ДштлувШт", alternative: "LinkedIn", source: .russian), .correct)
+        XCTAssertEqual(detector.evaluate(original: "Фвы", alternative: "Ads", source: .russian), .correct)
+        XCTAssertEqual(detector.evaluate(original: "Lfkmit", alternative: "Дальше", source: .english), .correct)
+    }
+
     func testPhysicalPunctuationCanBelongToRussianCandidate() {
         var token = TypedToken()
         for character in "hf,jnftn" {

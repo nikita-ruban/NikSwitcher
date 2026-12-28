@@ -64,14 +64,14 @@ private func evaluate(
             let word = String(surface)
             metrics.correctTokens += 1
             if let alternative = convert(word, from: language),
-               metrics.decision(detector, original: word, alternative: alternative, source: language) == .correct {
+               metrics.decision(detector, original: word, alternative: alternative, source: language).replacement(for: alternative) != nil {
                 metrics.falsePositives += 1
             }
 
             // Whole words with an unambiguous ANSI/Russian-PC key mapping.
             guard validWord(word, language: language), let incorrect = convert(word, from: language) else { continue }
             metrics.simulatedErrors += 1
-            if metrics.decision(detector, original: incorrect, alternative: word, source: language.alternative) == .correct {
+            if metrics.decision(detector, original: incorrect, alternative: word, source: language.alternative).replacement(for: word) == word {
                 metrics.fixedErrors += 1
             }
         }

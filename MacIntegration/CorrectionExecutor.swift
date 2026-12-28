@@ -18,6 +18,7 @@ struct CorrectionExecutor {
     /// confirm the replacement and final caret before the layout changes.
     func replace(
         original: String, replacement: String, context: TextContext,
+        preferDirect: Bool = false,
         isCurrent: @escaping @MainActor () -> Bool
     ) async -> Outcome {
         guard original.utf16.count <= 65, replacement.utf16.count <= 65,
@@ -49,6 +50,21 @@ struct CorrectionExecutor {
               confirmed.matchesSelection(original, startingAt: location), isCurrent(),
               !IsSecureEventInputEnabled() else { return .refused }
 
+        // A synchronous AX edit can eliminate the event-posting round trip
+        // during continuous typing. Verify its actual effect immediately.
+        if preferDirect {
+            let direct = confirmed.replaceSelection(with: replacement)
+            logger.notice("Automatic AX replacement result: \(direct.rawValue, privacy: .public)")
+            if direct == .success,
+               let result = await confirmReplacement(replacement, location: location, context: context,
+                                                       isCurrent: isCurrent, attempts: 4, interval: .milliseconds(5)) {
+                return .applied(result)
+            }
+            guard let remaining = TextContext.focused(allowSelection: true), remaining.sameField(as: context),
+                  remaining.matchesSelection(original, startingAt: location), isCurrent(),
+                  !IsSecureEventInputEnabled() else { return .uncertain }
+        }
+
         var attemptedUnicode = false
         if CGPreflightPostEventAccess(), let source = CGEventSource(stateID: .privateState),
            let insertion = unicodePair(replacement, source: source) {
@@ -61,6 +77,11 @@ struct CorrectionExecutor {
                                                        context: context, isCurrent: isCurrent) {
                 return .applied(result)
             }
+        }
+
+        if preferDirect {
+            logger.notice("Automatic replacement did not confirm")
+            return .uncertain
         }
 
         // If the first operation did nothing, the identical original selection
@@ -119,10 +140,11 @@ struct CorrectionExecutor {
 
     private func confirmReplacement(
         _ replacement: String, location: Int, context: TextContext,
-        isCurrent: @escaping @MainActor () -> Bool
+        isCurrent: @escaping @MainActor () -> Bool,
+        attempts: Int = 20, interval: Duration = .milliseconds(15)
     ) async -> TextContext? {
         let expectedCaret = location + replacement.utf16.count
-        for _ in 0..<20 {
+        for _ in 0..<attempts {
             guard isCurrent(), !IsSecureEventInputEnabled() else { return nil }
             if let result = TextContext.focused(allowSelection: true), result.sameField(as: context) {
                 if result.caret == expectedCaret, result.containsSuffix(replacement) {
@@ -135,7 +157,7 @@ struct CorrectionExecutor {
                     _ = result.select(location: expectedCaret, length: 0)
                 }
             }
-            try? await Task.sleep(for: .milliseconds(15))
+            try? await Task.sleep(for: interval)
         }
         return nil
     }
