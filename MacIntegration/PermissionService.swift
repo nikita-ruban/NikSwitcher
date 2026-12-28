@@ -1,10 +1,10 @@
 import AppKit
-import ApplicationServices
+@preconcurrency import ApplicationServices
 import CoreGraphics
 
 @MainActor
 struct PermissionService {
-    struct Status {
+    struct Status: Equatable {
         let accessibility: Bool
         let inputMonitoring: Bool
         let posting: Bool
@@ -16,6 +16,11 @@ struct PermissionService {
             inputMonitoring: CGPreflightListenEventAccess(),
             posting: CGPreflightPostEventAccess()
         )
+    }
+
+    func requestAccessibility() {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
+        _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
     }
 
     func requestInputMonitoring() {

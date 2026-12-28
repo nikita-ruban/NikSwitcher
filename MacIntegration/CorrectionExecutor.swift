@@ -21,14 +21,14 @@ struct CorrectionExecutor {
               !original.isEmpty, !replacement.isEmpty,
               let current = TextContext.focused(), current.sameField(as: context), current.caret == context.caret,
               current.containsSuffix(original, requiringWordBoundary: true), isCurrent(),
-              !IsSecureEventInputEnabled(), let source = CGEventSource(stateID: .privateState),
-              let insertion = unicodePair(replacement, source: source) else { return .refused }
+              !IsSecureEventInputEnabled() else { return .refused }
         let location = context.caret - original.utf16.count
         if !current.select(location: location, length: original.utf16.count) {
             // Some editors provide a readable AX range but not a writable one.
             // A Shift-Left selection is non-destructive, and must verify before insertion.
             guard let selection = TextContext.focused(), selection.sameField(as: context),
                   selection.caret == context.caret, isCurrent(),
+                  CGPreflightPostEventAccess(), let source = CGEventSource(stateID: .privateState),
                   let pair = keyPair(UInt16(kVK_LeftArrow), modifiers: .maskShift, source: source) else { return .refused }
             for _ in original {
                 guard isCurrent(), !IsSecureEventInputEnabled() else { return .refused }
@@ -46,7 +46,18 @@ struct CorrectionExecutor {
         // Reconfirm the selected range immediately before the single Unicode insertion.
         guard let confirmed = TextContext.focused(allowSelection: true), confirmed.sameField(as: selected),
               confirmed.matchesSelection(original, startingAt: location), isCurrent() else { return .refused }
-        insertion.forEach { $0.postToPid(context.pid) }
+        let direct = confirmed.replaceSelection(with: replacement)
+        if direct != .success {
+            // Fall back only if the editor explicitly rejected the write and the same
+            // selection still exists. Other errors may have occurred after mutation.
+            guard [.attributeUnsupported, .notImplemented].contains(direct),
+                  isCurrent(), !IsSecureEventInputEnabled(),
+                  let fallback = TextContext.focused(allowSelection: true),
+                  fallback.sameField(as: confirmed), fallback.matchesSelection(original, startingAt: location),
+                  CGPreflightPostEventAccess(), let source = CGEventSource(stateID: .privateState),
+                  let insertion = unicodePair(replacement, source: source) else { return .uncertain }
+            insertion.forEach { $0.postToPid(context.pid) }
+        }
         let expectedCaret = location + replacement.utf16.count
         for _ in 0..<12 {
             guard isCurrent(), !IsSecureEventInputEnabled() else { return .uncertain }

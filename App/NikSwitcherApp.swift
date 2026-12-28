@@ -47,6 +47,7 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
     private let controller = AppController()
     private var statusItem: NSStatusItem?
     private let menu = NSMenu()
+    private var permissionTimer: Timer?
     private let russian = Locale.preferredLanguages.first?.hasPrefix("ru") == true
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -66,9 +67,16 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
         controller.refresh()
         if controller.hasKeyboardAccess { controller.input.start() }
         rebuildMenu()
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, !self.controller.hasKeyboardAccess else { return }
+                self.controller.refresh()
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        permissionTimer?.invalidate()
         controller.input.stop()
         if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
     }
@@ -109,6 +117,9 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
                                   : tr("Включить", "Enable"), #selector(toggleMonitoring)))
         } else {
             menu.addItem(action(tr("Настроить разрешения…", "Set up permissions…"), #selector(openPermissions)))
+            if !controller.accessibilityGranted {
+                menu.addItem(action(tr("Запросить универсальный доступ", "Request Accessibility"), #selector(requestAccessibility)))
+            }
             if !controller.inputMonitoringGranted {
                 menu.addItem(action(tr("Запросить мониторинг ввода", "Request Input Monitoring"), #selector(requestMonitoring)))
             }
@@ -136,7 +147,7 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
         diagnostics.autoenablesItems = false
         diagnostics.addItem(label(permissionLine(tr("Универсальный доступ", "Accessibility"), controller.accessibilityGranted)))
         diagnostics.addItem(label(permissionLine(tr("Мониторинг ввода", "Input Monitoring"), controller.inputMonitoringGranted)))
-        diagnostics.addItem(label(permissionLine(tr("Исправление текста", "Event posting"), controller.postingGranted)))
+        diagnostics.addItem(label(permissionLine(tr("Эмуляция ввода (резерв)", "Event posting (fallback)"), controller.postingGranted)))
         diagnostics.addItem(.separator())
         diagnostics.addItem(action(tr("Проверить доступ", "Check permissions"), #selector(refreshPermissions)))
         diagnostics.addItem(action(tr("Проверить EN ↔ RU", "Check EN ↔ RU"), #selector(checkConversion)))
@@ -196,6 +207,7 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
 
     @objc private func toggleMonitoring() { controller.toggleMonitoring(); rebuildMenu() }
     @objc private func openPermissions() { controller.openPrivacySettings() }
+    @objc private func requestAccessibility() { controller.requestAccessibility(); rebuildMenu() }
     @objc private func requestMonitoring() { controller.requestInputMonitoring() }
     @objc private func refreshPermissions() { controller.refresh(); rebuildMenu() }
     @objc private func checkConversion() {

@@ -2,15 +2,18 @@ import AppKit
 import Carbon.HIToolbox
 import InputCore
 import Observation
+import OSLog
 
 @MainActor
 @Observable
 final class AppController {
     private let layouts = LayoutService()
+    private let logger = Logger(subsystem: "com.nikitaruban.nikswitcher", category: "Permissions")
+    private var lastPermissionStatus: PermissionService.Status?
     private let permissions = PermissionService()
     let input = InputCoordinator()
     var onChange: (() -> Void)?
-    var hasKeyboardAccess: Bool { accessibilityGranted && inputMonitoringGranted && postingGranted }
+    var hasKeyboardAccess: Bool { accessibilityGranted && inputMonitoringGranted }
     private var sourceObserver: NSObjectProtocol?
     private(set) var sourceCode = "–"
     private(set) var sourceName = "Unknown layout"
@@ -39,14 +42,22 @@ final class AppController {
         sourceCode = source?.language?.rawValue ?? "–"
         sourceName = source?.name ?? "Unknown layout"
         let status = permissions.status()
+        let previouslyGranted = hasKeyboardAccess
+        if status != lastPermissionStatus {
+            logger.info("Accessibility: \(status.accessibility, privacy: .public), input monitoring: \(status.inputMonitoring, privacy: .public), event posting: \(status.posting, privacy: .public)")
+            lastPermissionStatus = status
+        }
         accessibilityGranted = status.accessibility
         inputMonitoringGranted = status.inputMonitoring
         postingGranted = status.posting
         if !hasKeyboardAccess, input.isActiveOrStarting { input.stop() }
+        if hasKeyboardAccess, !previouslyGranted { input.start() }
         onChange?()
     }
 
     func openPrivacySettings() { permissions.openSystemSettings() }
+
+    func requestAccessibility() { permissions.requestAccessibility(); refresh() }
 
     func requestInputMonitoring() { permissions.requestInputMonitoring(); refresh() }
 

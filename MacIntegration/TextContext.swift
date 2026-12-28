@@ -46,6 +46,16 @@ struct TextContext {
         return AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success
     }
 
+    /// Replace the verified selection directly when the editor supports AXSelectedText.
+    func replaceSelection(with text: String) -> AXError {
+        var settable: DarwinBoolean = false
+        let attribute = kAXSelectedTextAttribute as CFString
+        let status = AXUIElementIsAttributeSettable(element, attribute, &settable)
+        guard status == .success else { return status }
+        guard settable.boolValue else { return .attributeUnsupported }
+        return AXUIElementSetAttributeValue(element, attribute, text as CFString)
+    }
+
     func matchesSelection(_ text: String, startingAt location: Int) -> Bool {
         caret == location && selectionLength == text.utf16.count &&
             string(in: CFRange(location: caret, length: selectionLength)) == text

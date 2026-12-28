@@ -47,7 +47,7 @@ final class InputCoordinator {
     func start() {
         guard tap == nil else { return }
         let access = permissions.status()
-        guard access.accessibility && access.inputMonitoring && access.posting else {
+        guard access.accessibility && access.inputMonitoring else {
             status = "Keyboard permissions required"
             return
         }
