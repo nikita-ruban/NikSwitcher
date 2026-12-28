@@ -108,9 +108,14 @@ struct TextContext {
         return AXUIElementSetAttributeValue(element, attribute, text as CFString)
     }
 
+    func matchesText(_ text: String, startingAt location: Int) -> Bool {
+        guard location >= 0, location <= Int.max - text.utf16.count else { return false }
+        return string(in: CFRange(location: location, length: text.utf16.count)) == text
+    }
+
     func matchesSelection(_ text: String, startingAt location: Int) -> Bool {
         caret == location && selectionLength == text.utf16.count &&
-            string(in: CFRange(location: caret, length: selectionLength)) == text
+            matchesText(text, startingAt: location)
     }
 
     private func string(in range: CFRange) -> String? {
@@ -154,7 +159,9 @@ struct TextContext {
         guard CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
         let value = raw as! AXValue
         var range = CFRange()
-        guard AXValueGetType(value) == .cfRange, AXValueGetValue(value, .cfRange, &range) else { return nil }
+        guard AXValueGetType(value) == .cfRange, AXValueGetValue(value, .cfRange, &range),
+              range.location >= 0, range.location < Int.max, range.length >= 0,
+              range.location <= Int.max - range.length else { return nil }
         return range
     }
 

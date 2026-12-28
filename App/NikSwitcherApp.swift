@@ -67,6 +67,13 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
         controller.refresh()
         if controller.hasKeyboardAccess { controller.input.start() }
         rebuildMenu()
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--integration-probe") {
+            Task { @MainActor [weak self] in
+                await self?.controller.input.runIntegrationProbe()
+            }
+        }
+        #endif
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, !self.controller.hasKeyboardAccess else { return }

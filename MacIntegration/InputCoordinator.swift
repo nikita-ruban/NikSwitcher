@@ -269,6 +269,64 @@ final class InputCoordinator {
         }
     }
 
+    #if DEBUG
+    /// One-shot integration probe for a scratch editor containing the fixed
+    /// test fixture. It invokes the normal correction and undo path.
+    func runIntegrationProbe() async {
+        for _ in 0..<20 {
+            if monitoring { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard monitoring, let tap, let source = layouts.currentSource(),
+              let language = source.language,
+              let app = NSWorkspace.shared.frontmostApplication,
+              ["com.apple.TextEdit", "com.google.Chrome"].contains(app.bundleIdentifier ?? ""),
+              let context = TextContext.focused(allowSelection: true, diagnose: true),
+              context.pid == app.processIdentifier else {
+            logger.notice("Integration probe: test field or monitoring unavailable")
+            return
+        }
+        let fixture = language == .english ? "ghbdtn" : "руддщ"
+        let selected = context.matchesSelection(fixture, startingAt: context.caret)
+        guard selected || context.containsSuffix(fixture, requiringWordBoundary: true) else {
+            logger.notice("Integration probe: expected scratch fixture absent")
+            return
+        }
+
+        // Do not touch the field if input occurred while checking the fixture.
+        let revision = tap.latestRevision
+        observedPID = context.pid
+        activeSourceID = source.identifier
+        trackedField = context
+        token.reset()
+        undo = nil
+        logger.notice("Integration probe: starting correction")
+        beginCorrection(source: source, revision: revision)
+        for _ in 0..<50 {
+            if !operation { break }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        guard let undo, !operation, tap.latestRevision == revision,
+              let target = layouts.currentSource(), target.identifier == undo.targetSourceID,
+              let field = TextContext.focused(), field.sameField(as: undo.context),
+              field.caret == undo.context.caret, field.containsSuffix(undo.replacement) else {
+            logger.notice("Integration probe: correction not confirmed")
+            return
+        }
+        logger.notice("Integration probe: correction confirmed; starting undo")
+        beginCorrection(source: target, revision: revision)
+        for _ in 0..<50 {
+            if !operation { break }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        if status == "Undone · ready" {
+            logger.notice("Integration probe: correction and undo passed")
+        } else {
+            logger.notice("Integration probe: undo not confirmed")
+        }
+    }
+    #endif
+
     private func apply(original: String, replacement: String, context: TextContext,
                        source: LayoutService.Source, destination: LayoutService.Source, isUndo: Bool,
                        isCurrent: @escaping @MainActor () -> Bool) async {
