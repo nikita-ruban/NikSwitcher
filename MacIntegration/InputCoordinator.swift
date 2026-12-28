@@ -19,6 +19,7 @@ final class InputCoordinator {
     private let logger = Logger(subsystem: "com.nikitaruban.nikswitcher", category: "Input")
     private var pendingShortcut = false
     private(set) var shortcut: CorrectionShortcut = .doubleShift
+    private(set) var layoutShortcut: LayoutSwitchShortcut = .disabled
     private var tap: KeyboardEventTap?
     private var recognizer = DoubleShiftRecognizer()
     private var token = TypedToken()
@@ -158,6 +159,14 @@ final class InputCoordinator {
         if wasActive { start() }
     }
 
+    func setLayoutShortcut(_ shortcut: LayoutSwitchShortcut) {
+        guard layoutShortcut != shortcut else { return }
+        let wasActive = isActiveOrStarting
+        if wasActive { stop() }
+        layoutShortcut = shortcut
+        if wasActive { start() }
+    }
+
     func start() {
         guard tap == nil else { return }
         let access = permissions.status()
@@ -168,7 +177,7 @@ final class InputCoordinator {
         reset()
         generation &+= 1
         let session = generation
-        let eventTap = KeyboardEventTap(shortcut: shortcut,
+        let eventTap = KeyboardEventTap(shortcut: shortcut, layoutShortcut: layoutShortcut,
                                         sourceSupported: layouts.currentSource()?.language != nil, onEvent: { [weak self] event in
             DispatchQueue.main.async { [weak self] in
                 guard self?.generation == session else { return }
@@ -242,6 +251,14 @@ final class InputCoordinator {
         guard event.kind != .reset, !IsSecureEventInputEnabled(), permissions.status().accessibility else {
             reset()
             status = "Protected or unavailable input"
+            return
+        }
+        if event.kind == .switchLayout {
+            // This gesture changes the source only. It never edits the text
+            // or depends on a focused text field or EN/RU support.
+            reset()
+            lastRevision = event.revision
+            status = layouts.selectNextKeyboardLayout() ? "Layout switched" : "Layout change failed"
             return
         }
         guard let frontmost = NSWorkspace.shared.frontmostApplication,

@@ -77,10 +77,20 @@ struct LayoutService {
             destination: { translate($0, in: destination) })
     }
 
-    private func availableSources() -> [Source] {
+    func selectNextKeyboardLayout() -> Bool {
+        let sources = availableSources()
+        guard sources.count > 1 else { return false }
+        let currentID = currentSource()?.identifier
+        let next = sources.firstIndex { $0.identifier == currentID }.map { ($0 + 1) % sources.count } ?? 0
+        return select(sources[next])
+    }
+
+    func availableSources() -> [Source] {
         guard let list = TISCreateInputSourceList(nil, false)?.takeRetainedValue() as? [TISInputSource] else { return [] }
         return list.compactMap(describe).filter {
-            TISGetInputSourceProperty($0.reference, kTISPropertyUnicodeKeyLayoutData) != nil
+            TISGetInputSourceProperty($0.reference, kTISPropertyUnicodeKeyLayoutData) != nil &&
+            booleanProperty($0.reference, kTISPropertyInputSourceIsEnabled) &&
+            booleanProperty($0.reference, kTISPropertyInputSourceIsSelectCapable)
         }
     }
 
@@ -94,6 +104,11 @@ struct LayoutService {
         default: language = nil
         }
         return Source(reference: source, identifier: identifier, name: name, language: language)
+    }
+
+    private func booleanProperty(_ source: TISInputSource, _ key: CFString) -> Bool {
+        guard let raw = TISGetInputSourceProperty(source, key) else { return false }
+        return CFBooleanGetValue(Unmanaged<CFBoolean>.fromOpaque(raw).takeUnretainedValue())
     }
 
     private func stringProperty(_ source: TISInputSource, _ key: CFString) -> String? {

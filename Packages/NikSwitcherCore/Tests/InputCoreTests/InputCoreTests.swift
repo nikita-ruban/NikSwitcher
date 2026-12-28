@@ -2,6 +2,36 @@ import XCTest
 @testable import InputCore
 
 final class InputCoreTests: XCTestCase {
+    func testModifierChordTriggersOnlyAfterBothKeysReleased() {
+        var chord = ModifierChordRecognizer(shortcut: .controlShift)
+        XCTAssertFalse(chord.process(modifiers: .control))
+        XCTAssertFalse(chord.process(modifiers: [.control, .shift]))
+        XCTAssertFalse(chord.process(modifiers: .shift))
+        XCTAssertTrue(chord.process(modifiers: []))
+        XCTAssertFalse(chord.process(modifiers: []))
+        XCTAssertFalse(chord.process(modifiers: .shift))
+        XCTAssertFalse(chord.process(modifiers: [.control, .shift]))
+        XCTAssertFalse(chord.process(modifiers: .control))
+        XCTAssertTrue(chord.process(modifiers: []))
+    }
+
+    func testModifierChordDoesNotHijackOtherShortcuts() {
+        var chord = ModifierChordRecognizer(shortcut: .controlShift)
+        XCTAssertFalse(chord.process(modifiers: [.control, .shift]))
+        XCTAssertFalse(chord.process(modifiers: [.control, .shift], otherInput: true))
+        XCTAssertFalse(chord.process(modifiers: .control))
+        XCTAssertFalse(chord.process(modifiers: []))
+        XCTAssertFalse(chord.process(modifiers: [.control, .shift, .other]))
+        XCTAssertFalse(chord.process(modifiers: [.control, .shift]))
+        XCTAssertFalse(chord.process(modifiers: []))
+        var option = ModifierChordRecognizer(shortcut: .optionShift)
+        XCTAssertFalse(option.process(modifiers: [.option, .shift]))
+        XCTAssertTrue(option.process(modifiers: []))
+        var disabled = ModifierChordRecognizer(shortcut: .disabled)
+        XCTAssertFalse(disabled.process(modifiers: [.control, .shift]))
+        XCTAssertFalse(disabled.process(modifiers: []))
+    }
+
     func testPhysicalKeysConvertThroughProvidedLayouts() {
         // Test fixtures for the physical keys used to type ghbdtn on U.S. QWERTY.
         let keys = [5, 4, 11, 2, 17, 45].map { PhysicalKey(code: UInt16($0)) }

@@ -7,7 +7,7 @@ import InputCore
 /// non-gesture shortcut is chosen, only its matching down/up events are consumed.
 /// The callback captures physical key information, never Unicode text.
 final class KeyboardEventTap: @unchecked Sendable {
-    enum Kind: Sendable { case keyDown, flagsChanged, mouseDown, reset, shortcut }
+    enum Kind: Sendable { case keyDown, flagsChanged, mouseDown, reset, shortcut, switchLayout }
     struct Event: Sendable {
         let kind: Kind
         let code: UInt16
@@ -29,12 +29,16 @@ final class KeyboardEventTap: @unchecked Sendable {
     private let shortcut: CorrectionShortcut
     // Accessed only by the callback on the tap's run loop.
     private var shortcutKeyDown = false
+    private var layoutChord: ModifierChordRecognizer
+    private let layoutShortcut: LayoutSwitchShortcut
     private let onEvent: @Sendable (Event) -> Void
     private let onStatus: @Sendable (Bool) -> Void
 
-    init(shortcut: CorrectionShortcut, sourceSupported: Bool, onEvent: @escaping @Sendable (Event) -> Void,
+    init(shortcut: CorrectionShortcut, layoutShortcut: LayoutSwitchShortcut, sourceSupported: Bool, onEvent: @escaping @Sendable (Event) -> Void,
          onStatus: @escaping @Sendable (Bool) -> Void) {
         self.shortcut = shortcut
+        self.layoutShortcut = layoutShortcut
+        self.layoutChord = ModifierChordRecognizer(shortcut: layoutShortcut)
         self.sourceSupported = sourceSupported
         self.onEvent = onEvent
         self.onStatus = onStatus
@@ -114,6 +118,7 @@ final class KeyboardEventTap: @unchecked Sendable {
         if event.getIntegerValueField(.eventSourceUserData) == Self.syntheticMarker { return false }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             shortcutKeyDown = false
+            layoutChord = ModifierChordRecognizer(shortcut: layoutShortcut)
             emit(.reset, event)
             if type == .tapDisabledByTimeout, let tap = lock.withLock({ port }) {
                 CGEvent.tapEnable(tap: tap, enable: true)
@@ -124,10 +129,22 @@ final class KeyboardEventTap: @unchecked Sendable {
         }
         if IsSecureEventInputEnabled() {
             shortcutKeyDown = false
+            layoutChord = ModifierChordRecognizer(shortcut: layoutShortcut)
             emit(.reset, event)
             return false
         }
         let code = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
+        // Observe the separate layout gesture even when the current language
+        // is not supported by automatic correction. Never consume modifiers.
+        var modifiers: ModifierChordRecognizer.Modifiers = []
+        if event.flags.contains(.maskControl) { modifiers.insert(.control) }
+        if event.flags.contains(.maskShift) { modifiers.insert(.shift) }
+        if event.flags.contains(.maskAlternate) { modifiers.insert(.option) }
+        if !event.flags.intersection([.maskCommand, .maskSecondaryFn]).isEmpty { modifiers.insert(.other) }
+        if layoutChord.process(modifiers: modifiers, otherInput: type != .flagsChanged), type == .flagsChanged {
+            emit(.switchLayout, event)
+            return false
+        }
         if !lock.withLock({ sourceSupported }) {
             // Complete the release of a swallowed hotkey if the source changed mid-press.
             if type == .keyUp, shortcutKeyDown, code == shortcutKeyCode {

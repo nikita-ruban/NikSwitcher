@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import InputCore
+import SwiftUI
 
 /// The lock is independent of the app bundle's location, so a Debug build and a
 /// copied .app cannot both monitor the keyboard in the same login session.
@@ -48,6 +49,7 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
     private var statusItem: NSStatusItem?
     private let menu = NSMenu()
     private var permissionTimer: Timer?
+    private var settingsWindow: NSWindow?
     private let russian = Locale.preferredLanguages.first?.hasPrefix("ru") == true
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -68,6 +70,7 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
         if controller.hasKeyboardAccess { controller.input.start() }
         rebuildMenu()
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--settings") { openSettings() }
         let arguments = ProcessInfo.processInfo.arguments
         let scenario: InputCoordinator.ProbeScenario
         if arguments.contains("--short-probe") { scenario = .shortContext }
@@ -167,6 +170,10 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
         menu.addItem(shortcutItem)
         menu.addItem(.separator())
 
+        let settings = action(tr("Настройки…", "Settings…"), #selector(openSettings))
+        settings.keyEquivalent = ","
+        menu.addItem(settings)
+
         let diagnostics = NSMenu()
         diagnostics.autoenablesItems = false
         diagnostics.addItem(label(permissionLine(tr("Универсальный доступ", "Accessibility"), controller.accessibilityGranted)))
@@ -231,6 +238,22 @@ private final class StatusMenuController: NSObject, NSApplicationDelegate, NSMen
               let shortcut = CorrectionShortcut(rawValue: rawValue) else { return }
         controller.selectShortcut(shortcut)
         rebuildMenu()
+    }
+
+    @objc private func openSettings() {
+        controller.refresh()
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(controller: controller, russian: russian)))
+            window.title = tr("Настройки NikSwitcher", "NikSwitcher Settings")
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            window.setContentSize(NSSize(width: 780, height: 530))
+            window.contentMinSize = NSSize(width: 760, height: 500)
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
     @objc private func toggleAutomatic() { controller.toggleAutomatic(); rebuildMenu() }

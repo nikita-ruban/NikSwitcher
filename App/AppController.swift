@@ -22,11 +22,16 @@ final class AppController {
     private(set) var inputMonitoringGranted = false
     private(set) var postingGranted = false
     private(set) var conversionResult: String?
+    private(set) var installedSources: [LayoutService.Source] = []
 
     init() {
         if let rawValue = UserDefaults.standard.string(forKey: "correctionShortcut"),
            let shortcut = CorrectionShortcut(rawValue: rawValue) {
             input.setShortcut(shortcut)
+        }
+        if let rawValue = UserDefaults.standard.string(forKey: "layoutSwitchShortcut"),
+           let shortcut = LayoutSwitchShortcut(rawValue: rawValue) {
+            input.setLayoutShortcut(shortcut)
         }
         input.setAutomaticEnabled(UserDefaults.standard.bool(forKey: "automaticCorrectionEnabled"))
         refresh()
@@ -40,6 +45,7 @@ final class AppController {
     }
 
     func refresh() {
+        installedSources = layouts.availableSources()
         let source = layouts.currentSource()
         sourceCode = source?.displayCode ?? "–"
         supportsCorrection = source?.language != nil
@@ -67,6 +73,12 @@ final class AppController {
     func selectShortcut(_ shortcut: CorrectionShortcut) {
         UserDefaults.standard.set(shortcut.rawValue, forKey: "correctionShortcut")
         input.setShortcut(shortcut)
+        onChange?()
+    }
+
+    func selectLayoutShortcut(_ shortcut: LayoutSwitchShortcut) {
+        UserDefaults.standard.set(shortcut.rawValue, forKey: "layoutSwitchShortcut")
+        input.setLayoutShortcut(shortcut)
         onChange?()
     }
 
