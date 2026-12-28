@@ -40,11 +40,16 @@ struct TextContext {
             return nil
         }
         let element = raw as! AXUIElement
-        // Reject secure fields, read-only/non-text controls and ambiguous selections.
         guard let role = attribute(element, kAXRoleAttribute) as? String,
-              [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role),
-              attribute(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else {
-            if diagnose { logger.notice("Focused element is not a supported non-secure text field") }
+              attribute(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole,
+              attribute(element, kAXEnabledAttribute) as? Bool != false else {
+            if diagnose { logger.notice("Focused field disabled or protected") }
+            return nil
+        }
+        let textRole = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role)
+        // Custom editors may expose working text APIs under another role.
+        guard textRole || (advertisesEditableText(element) && selection(of: element, diagnose: false) != nil) else {
+            if diagnose { logger.notice("Focused element does not expose editable text") }
             return nil
         }
         return TextFieldIdentity(element: element, pid: app.processIdentifier,
@@ -72,36 +77,22 @@ struct TextContext {
     func sameField(as other: TextContext) -> Bool { pid == other.pid && CFEqual(element, other.element) }
     func sameField(as field: TextFieldIdentity) -> Bool { pid == field.pid && CFEqual(element, field.element) }
 
-    /// Permit editable document and chat fields. Browser address bars and
-    /// code/terminal applications require a separate compatibility policy.
-    static func supportsAutomaticCorrection(in field: TextFieldIdentity) -> Bool {
-        guard let role = attribute(field.element, kAXRoleAttribute) as? String,
-              [kAXTextFieldRole, kAXTextAreaRole].contains(role) else { return false }
-        let excluded = ["com.apple.Terminal", "com.googlecode.iterm2", "com.apple.dt.Xcode",
-                        "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92"]
-        guard !excluded.contains(field.bundleIdentifier) else { return false }
+    /// Discover editing capabilities instead of maintaining an application
+    /// whitelist. An editor that does not advertise an editable text attribute
+    /// can qualify after a successfully confirmed manual edit in that field.
+    static func supportsAutomaticCorrection(in field: TextFieldIdentity, previouslyVerified: Bool = false) -> Bool {
+        guard !IsSecureEventInputEnabled(),
+              attribute(field.element, kAXEnabledAttribute) as? Bool != false,
+              attribute(field.element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else { return false }
+        return previouslyVerified || advertisesEditableText(field.element)
+    }
 
-        let editable = [kAXValueAttribute, kAXSelectedTextAttribute].contains { name in
+    private static func advertisesEditableText(_ element: AXUIElement) -> Bool {
+        if attribute(element, "AXEditable") as? Bool == true { return true }
+        return [kAXValueAttribute, kAXSelectedTextAttribute].contains { name in
             var settable: DarwinBoolean = false
-            return AXUIElementIsAttributeSettable(field.element, name as CFString, &settable) == .success && settable.boolValue
+            return AXUIElementIsAttributeSettable(element, name as CFString, &settable) == .success && settable.boolValue
         }
-        let knownChat = ["com.openai.codex", "com.openai.chatgpt", "com.tdesktop.Telegram"].contains(field.bundleIdentifier)
-        guard editable || knownChat else { return false }
-
-        let browser = ["com.google.Chrome", "com.apple.Safari", "org.mozilla.firefox",
-                       "com.microsoft.edgemac", "com.brave.Browser"].contains(field.bundleIdentifier)
-        if browser {
-            // Require a web-area ancestor to exclude the omnibox and browser controls.
-            var ancestor = field.element
-            for _ in 0..<12 {
-                guard let raw = attribute(ancestor, kAXParentAttribute),
-                      CFGetTypeID(raw) == AXUIElementGetTypeID() else { return false }
-                ancestor = raw as! AXUIElement
-                if attribute(ancestor, kAXRoleAttribute) as? String == "AXWebArea" { return true }
-            }
-            return false
-        }
-        return role == kAXTextAreaRole || knownChat
     }
 
     func containsSuffix(_ text: String, requiringWordBoundary: Bool = false) -> Bool {
@@ -192,9 +183,13 @@ struct TextContext {
            let text = Self.attribute(element, kAXSelectedTextAttribute) as? String,
            text.utf16.count == selectionLength { return text }
 
-        // Small, bounded plain fields sometimes expose only AXValue.
-        guard let count = Self.attribute(element, kAXNumberOfCharactersAttribute) as? Int,
-              count <= 4096, count >= 0,
+        // Small, bounded plain fields sometimes expose only AXValue, and
+        // single-line fields often omit AXNumberOfCharacters. Never request
+        // the full value of an unbounded multi-line document.
+        let count = Self.attribute(element, kAXNumberOfCharactersAttribute) as? Int
+        let role = Self.attribute(element, kAXRoleAttribute) as? String
+        guard count.map({ (0...4096).contains($0) })
+                  ?? [kAXTextFieldRole, kAXComboBoxRole].contains(role ?? ""),
               let value = Self.attribute(element, kAXValueAttribute) as? String, value.utf16.count <= 4096,
               range.location >= 0, range.length >= 0, range.location + range.length <= value.utf16.count else { return nil }
         return (value as NSString).substring(with: NSRange(location: range.location, length: range.length))

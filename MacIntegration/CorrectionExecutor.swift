@@ -5,8 +5,15 @@ import Foundation
 import OSLog
 
 @MainActor
-struct CorrectionExecutor {
+final class CorrectionExecutor {
     private let logger = Logger(subsystem: "com.nikitaruban.nikswitcher", category: "Replacement")
+    private enum Method { case accessibility, unicode }
+    private var methods: [pid_t: Method] = [:]
+
+    private func remember(_ method: Method, for pid: pid_t) {
+        if methods.count >= 16, methods[pid] == nil { methods.removeAll() }
+        methods[pid] = method
+    }
 
     enum Outcome {
         case applied(TextContext)
@@ -52,12 +59,14 @@ struct CorrectionExecutor {
 
         // A synchronous AX edit can eliminate the event-posting round trip
         // during continuous typing. Verify its actual effect immediately.
-        if preferDirect {
+        let startedWithDirect = preferDirect && methods[context.pid] != .unicode
+        if startedWithDirect {
             let direct = confirmed.replaceSelection(with: replacement)
             logger.notice("Automatic AX replacement result: \(direct.rawValue, privacy: .public)")
             if direct == .success,
                let result = await confirmReplacement(replacement, location: location, context: context,
                                                        isCurrent: isCurrent, attempts: 4, interval: .milliseconds(5)) {
+                remember(.accessibility, for: context.pid)
                 return .applied(result)
             }
             guard let remaining = TextContext.focused(allowSelection: true), remaining.sameField(as: context),
@@ -74,12 +83,15 @@ struct CorrectionExecutor {
             insertion.forEach { $0.postToPid(context.pid) }
             attemptedUnicode = true
             if let result = await confirmReplacement(replacement, location: location,
-                                                       context: context, isCurrent: isCurrent) {
+                                                       context: context, isCurrent: isCurrent,
+                                                       attempts: preferDirect ? 16 : 20,
+                                                       interval: .milliseconds(preferDirect ? 5 : 15)) {
+                remember(.unicode, for: context.pid)
                 return .applied(result)
             }
         }
 
-        if preferDirect {
+        if startedWithDirect {
             logger.notice("Automatic replacement did not confirm")
             return .uncertain
         }
@@ -97,6 +109,7 @@ struct CorrectionExecutor {
         logger.notice("AX replacement result: \(direct.rawValue, privacy: .public)")
         if let result = await confirmReplacement(replacement, location: location,
                                                    context: context, isCurrent: isCurrent) {
+            remember(.accessibility, for: context.pid)
             return .applied(result)
         }
         logger.notice("Replacement unconfirmed after both available methods")

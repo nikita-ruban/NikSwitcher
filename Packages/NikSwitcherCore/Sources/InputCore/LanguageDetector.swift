@@ -14,13 +14,21 @@ public struct LanguageDetector: Sendable {
         case keep(Reason)
         case correct
         case correctAs(String)
+        case correctSpelling(String)
         case deferShort
 
         public func replacement(for alternative: String) -> String? {
             switch self {
             case .correct: return alternative
-            case .correctAs(let word): return word
+            case .correctAs(let word), .correctSpelling(let word): return word
             case .keep, .deferShort: return nil
+            }
+        }
+
+        public var switchesLayout: Bool {
+            switch self {
+            case .correct, .correctAs: return true
+            default: return false
             }
         }
     }
@@ -63,9 +71,18 @@ public struct LanguageDetector: Sendable {
         original: String, alternative: String, source: KeyboardLanguage,
         precedingLanguage: KeyboardLanguage? = nil
     ) -> Decision {
-        guard !original.isEmpty, original != alternative, original.count <= 64,
-              original.count == alternative.count,
-              Self.isWord(alternative, language: source.alternative) else { return .keep(.unsupportedWord) }
+        guard !original.isEmpty, original.count <= 64, original.count == alternative.count else {
+            return .keep(.unsupportedWord)
+        }
+        if original.count >= 3, Self.isWord(original, language: source),
+           Self.isOrdinaryCase(original),
+           let corrected = TypingCorrections.explicit(original, language: source) {
+            return .correctSpelling(corrected)
+        }
+        guard original != alternative, Self.isWord(alternative, language: source.alternative) else {
+            return inferredSpelling(original: original, alternative: alternative, source: source,
+                                    precedingLanguage: precedingLanguage) ?? .keep(.unsupportedWord)
+        }
 
         if original.count <= 2 {
             return evaluateShort(original: original, alternative: alternative, source: source,
@@ -112,8 +129,12 @@ public struct LanguageDetector: Sendable {
         guard lexicon.score(of: original, language: source) == nil else {
             return .keep(.knownOriginal)
         }
+        if let corrected = TypingCorrections.explicit(alternative, language: source.alternative) {
+            return .correctAs(corrected)
+        }
         guard let alternativeScore = lexicon.score(of: alternative, language: source.alternative) else {
-            return .keep(.unknownAlternative)
+            return inferredSpelling(original: original, alternative: alternative, source: source,
+                                    precedingLanguage: precedingLanguage) ?? .keep(.unknownAlternative)
         }
         let normalThreshold = original.count <= 4 ? thresholds.shortWordScore : thresholds.longWordScore
         let threshold = hasLayoutPunctuation ? max(normalThreshold, thresholds.punctuationScore) : normalThreshold
@@ -133,6 +154,23 @@ public struct LanguageDetector: Sendable {
               Self.isOrdinaryCase(word), !Self.marketingTerms.contains(word.lowercased()),
               let score = lexicon.score(of: word, language: source), score >= 350 else { return nil }
         return source
+    }
+
+    private func inferredSpelling(
+        original: String, alternative: String, source: KeyboardLanguage,
+        precedingLanguage: KeyboardLanguage?
+    ) -> Decision? {
+        guard lexicon.score(of: original, language: source) == nil else { return nil }
+        if precedingLanguage == source, Self.isWord(original, language: source),
+           let corrected = TypingCorrections.inferred(original, language: source, lexicon: lexicon) {
+            return .correctSpelling(corrected)
+        }
+        if precedingLanguage == source.alternative,
+           Self.isWord(alternative, language: source.alternative),
+           let corrected = TypingCorrections.inferred(alternative, language: source.alternative, lexicon: lexicon) {
+            return .correctAs(corrected)
+        }
+        return nil
     }
 
     private func evaluateShort(

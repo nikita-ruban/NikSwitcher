@@ -176,6 +176,23 @@ extension InputCoreTests {
         XCTAssertEqual(detector.evaluate(original: "Lfkmit", alternative: "Дальше", source: .english), .correct)
     }
 
+    func testCommonTypingErrorsWithAndWithoutLayoutChange() throws {
+        let detector = LanguageDetector(lexicon: try WordLexicon.loadBundled())
+        XCTAssertEqual(detector.evaluate(original: "тшсу", alternative: "nice", source: .russian), .correct)
+        XCTAssertEqual(detector.evaluate(original: "тсшу", alternative: "ncie", source: .russian), .correctAs("nice"))
+        XCTAssertEqual(detector.evaluate(original: "teh", alternative: "еру", source: .english), .correctSpelling("the"))
+        XCTAssertEqual(detector.evaluate(original: "recieve", alternative: "кусшуму", source: .english), .correctSpelling("receive"))
+        XCTAssertEqual(detector.evaluate(original: "првиет", alternative: "ghdbtn", source: .russian), .correctSpelling("привет"))
+        XCTAssertEqual(detector.evaluate(original: "тамок", alternative: "nfvjr", source: .russian), .correctSpelling("таком"))
+        XCTAssertEqual(detector.evaluate(original: "helllo", alternative: "рудддщ", source: .english,
+                                         precedingLanguage: .english), .correctSpelling("hello"))
+        XCTAssertEqual(detector.evaluate(original: "рудддщ", alternative: "helllo", source: .russian,
+                                         precedingLanguage: .english), .correctAs("hello"))
+        XCTAssertEqual(detector.evaluate(original: "form", alternative: "ащкь", source: .english,
+                                         precedingLanguage: .english), .keep(.knownOriginal))
+        XCTAssertFalse(LanguageDetector.Decision.correctSpelling("the").switchesLayout)
+    }
+
     func testPhysicalPunctuationCanBelongToRussianCandidate() {
         var token = TypedToken()
         for character in "hf,jnftn" {

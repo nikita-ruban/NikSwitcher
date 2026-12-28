@@ -26,6 +26,7 @@ private func validWord(_ text: String, language: KeyboardLanguage) -> Bool {
 private struct Metrics {
     var correctTokens = 0
     var falsePositives = 0
+    var spellingEdits = 0
     var simulatedErrors = 0
     var fixedErrors = 0
     var decisionTimes: [UInt64] = []
@@ -63,15 +64,17 @@ private func evaluate(
         for surface in line.dropFirst(9).split(whereSeparator: \.isWhitespace) {
             let word = String(surface)
             metrics.correctTokens += 1
-            if let alternative = convert(word, from: language),
-               metrics.decision(detector, original: word, alternative: alternative, source: language).replacement(for: alternative) != nil {
-                metrics.falsePositives += 1
+            if let alternative = convert(word, from: language) {
+                let decision = metrics.decision(detector, original: word, alternative: alternative, source: language)
+                if decision.switchesLayout { metrics.falsePositives += 1 }
+                if case .correctSpelling = decision { metrics.spellingEdits += 1 }
             }
 
             // Whole words with an unambiguous ANSI/Russian-PC key mapping.
             guard validWord(word, language: language), let incorrect = convert(word, from: language) else { continue }
             metrics.simulatedErrors += 1
-            if metrics.decision(detector, original: incorrect, alternative: word, source: language.alternative).replacement(for: word) == word {
+            let decision = metrics.decision(detector, original: incorrect, alternative: word, source: language.alternative)
+            if decision.switchesLayout, decision.replacement(for: word) == word {
                 metrics.fixedErrors += 1
             }
         }
@@ -102,9 +105,9 @@ for language in KeyboardLanguage.allCases {
     let code = language.rawValue.lowercased()
     let metrics = try evaluate(file: directory.appendingPathComponent("\(code)-\(split).conllu"), language: language, detector: detector)
     evaluated[language] = metrics
-    print(String(format: "%@ correct=%d false=%d false_rate=%.3f%% errors=%d fixed=%d recall=%.2f%% p95=%.3fms",
+    print(String(format: "%@ correct=%d false=%d false_rate=%.3f%% spelling=%d errors=%d fixed=%d recall=%.2f%% p95=%.3fms",
                  language.rawValue, metrics.correctTokens, metrics.falsePositives, metrics.falsePositiveRate * 100,
-                 metrics.simulatedErrors, metrics.fixedErrors, metrics.recall * 100, metrics.p95Milliseconds))
+                 metrics.spellingEdits, metrics.simulatedErrors, metrics.fixedErrors, metrics.recall * 100, metrics.p95Milliseconds))
 }
 for source in KeyboardLanguage.allCases {
     guard let kept = evaluated[source], let corrected = evaluated[source.alternative] else { continue }
