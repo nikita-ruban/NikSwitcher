@@ -1,121 +1,121 @@
-# NikSwitcher 0.2 — план автоматического исправления EN ↔ RU
+# NikSwitcher 0.2 – Automatic Fix Plan
 
-План следующей итерации на базе работающего прототипа 0.1, [продуктовой спецификации](PRODUCT_SPEC.md) и [технического плана](TECHNICAL_PLAN.md). Целевая платформа — Apple Silicon, macOS 15 и новее.
+> Historical design document. See the [README](README.md) for implemented features and current limitations.
 
-## 1. Цель версии
+This iteration builds on [0.1](PROTOTYPE_0.1.md), the [product specification](PRODUCT_SPEC.md) and [technical plan](TECHNICAL_PLAN.md). It targets Apple Silicon and macOS 15 or later.
 
-Пользователь печатает на английском и русском в одном документе или сообщении. При смене языка он продолжает ввод обычным способом. NikSwitcher обнаруживает слово, набранное в неверной раскладке, восстанавливает его по физическому соответствию клавиш и переключает системный источник для последующих слов.
+## 1. Goal
 
-В 0.2 исправление запускается сразу после ввода пробела. Пользователь продолжает печатать без использования горячей клавиши для каждого перехода. Если слово неоднозначно, доступна ручная команда 0.1.
+Let users alternate between English and Russian in a single document. On a space, reconstruct the preceding word from physical keys and switch the input source if the evidence supports a correction. Leave ambiguous words available for manual correction.
 
-Пример последовательного набора при начальном английском источнике.
+Start with English active.
 
-| Действие | Текст в редакторе | Активная раскладка |
+| Action | Editor contents | Active layout |
 |---|---|---|
-| Ввод `Hello ` | `Hello ` | EN |
-| Ввод `ghbdtn` | `Hello ghbdtn` | EN |
-| Ввод пробела | `Hello привет ` | RU |
-| Ввод `мир ` | `Hello привет мир ` | RU |
-| Ввод клавиш для `world` в RU | `Hello привет мир цщкдв` | RU |
-| Ввод пробела | `Hello привет мир world ` | EN |
+| Entering `Hello ` | `Hello ` | EN |
+| Entering `ghbdtn` | `Hello ghbdtn` | EN |
+| Press Space | `Hello привет ` | RU |
+| Entering `мир ` | `Hello привет мир ` | RU |
+| Entering keys for `world` ru | `Hello привет мир цщкдв` | RU |
+| Press Space | `Hello привет мир world ` | EN |
 
-Целевой эффект — двустороннее переключение в смешанном тексте без ручной смены EN/RU. Разработка начинается с надёжного исправления на границе слова; предсказание языка до окончания слова будет отдельным экспериментом после проверки качества.
+The intended result is two-way switching in mixed text without manual change of EN/RU. Development begins with a reliable correction at the word boundary; predicting a language before the end of a word will be a separate experiment after quality testing.
 
-## 2. Состояние базовой версии
+## 2. Status of the basic version
 
-| Компонент | Состояние перед разработкой 0.2 |
+| Component | Pre-development status 0.2 |
 |---|---|
-| Системный наблюдатель клавиатуры | Работает; распознаёт выбранную горячую клавишу. |
-| EN ↔ RU | Подтверждено фактическими исправлениями в TextEdit. Поддерживаются ABC/U.S. и Russian/Russian – PC. |
-| Исполнитель | Проверенное выделение, Unicode-вставка через Core Graphics, альтернативная прямая замена AXSelectedText. |
-| Отмена | Подтверждены восстановление текста, раскладки и курсора в TextEdit. |
-| Ядро | Девять тестов InputCore прошли успешно. |
-| Другие редакторы | Полная матрица Chrome, Telegram и Google Docs ещё требует проверки. |
-| Подпись | Локальная ad-hoc-подпись; после пересборок macOS может требовать повторной выдачи разрешений. |
+| Keyboard system observer | It works; it recognizes the selected shortcut. |
+| EN ↔ RU | Confirmed by actual corrections in TextEdit. Supported by ABC/U.S. and Russian/Russian - PC. |
+| Executive | Proven selection, Unicode-insert via Core Graphics, an alternative direct replacement for AXSelectedText. |
+| Undo | Recovery of text, layout and cursor in TextEdit has been confirmed. |
+| Core | Nine InputCore tests were successful. |
+| Other editors | The full matrix of Chrome, Telegram and Google Docs still needs verification. |
+| Signed | Local ad-hoc signature; after rebuilds, macOS may require re-issuance of permits. |
 
-Сначала сохраняется воспроизводимая рабочая сборка 0.1. Разработка 0.2 ведётся отдельной веткой; исправления её системной интеграции не должны нарушать работу ручного режима.
+First, the reproducible working build 0.1 is retained. Development of 0.2 is carried out by a separate branch; fixes to its system integration should not disrupt the manual mode.
 
-## 3. Объём функций
+## 3. Scope
 
-| ID | Функция | Критерий готовности |
+| ID | Function | Preparedness criterion |
 |---|---|---|
-| A01 | Автоматическое исправление EN ↔ RU | Однозначное ошибочное слово исправляется после пробела в обе стороны. |
-| A02 | Автоматическое переключение источника | После подтверждённой замены выбран фактический настроенный источник EN или RU; следующий ввод идёт в нём. |
-| A03 | Определение языка | Локальные частотные словари, фиксированные правила и пороги. |
-| A04 | Сохранение оформления | Регистр, пробел, соседний текст и позиция курсора сохраняются. |
-| A05 | Немедленная отмена | Выбранная горячая клавиша отменяет последний актуальный результат и возвращает прежний источник. |
-| A06 | Ручной режим | Горячая клавиша продолжает исправлять пропущенное слово или выделение. |
-| A07 | Пауза автоматики | Один пункт меню включает или отключает автоматические решения; ручной режим доступен. |
-| A08 | Безопасные исключения | Защищённые, неподдерживаемые и неоднозначные поля пропускаются. |
-| A09 | Сосуществование раскладок | Ukrainian отображается как UK. При активной UK автоматического исправления нет; EN ↔ RU работают при наличии UK в системе. |
-| A10 | Локальная оценка качества | Воспроизводимые тесты словарей и показатели времени/точности без записи личного текста. |
+| A01 | Automatic correction EN  ⁇  RU | A single erroneous word is corrected after a space in both directions. |
+| A02 | Automatic source switching | After the confirmed replacement, the actual configured source EN or RU is selected; the next input is in it. |
+| A03 | Definition of language | Local frequency dictionaries, fixed rules and thresholds. |
+| A04 | Preserve capitalization | Register, space, adjacent text and cursor position are retained. |
+| A05 | Immediate undo | The selected hotkey cancels the last actual result and returns the previous source. |
+| A06 | Manual mode | The shortcut continues to correct the missed word or highlight. |
+| A07 | Automation pause | One menu item includes or disables automatic solutions; manual mode is available. |
+| A08 | Safe exceptions | Protected, unsupported and ambiguous fields are missed. |
+| A09 | Coexistence of layouts | Ukrainian is displayed as UK. There is no automatic fix when the UK is active; EN  ⁇  RU works if the UK is in the system. |
+| A10 | Local quality assessment | Reproducible dictionary tests and time/accuracy metrics without writing personal text. |
 
-Поддержка знаков препинания как границы будет добавляться после проверки пробела, отдельно для каждого разрешённого знака. Enter может отправлять сообщение или выполнять действие, поэтому исходный этап не запускает коррекцию по Enter. Автоматическое исправление UK и CS переносится в 0.3 и 0.4 согласно дорожной карте.
+Support for punctuation marks as a boundary will be added after the gap is checked, separately for each permitted mark. Enter can send a message or perform an action, so the initial step does not trigger an Enter correction. Automatic UK and CS fix is moved to 0.3 and 0.4 according to the roadmap.
 
-## 4. Архитектура
+## 4. Architecture
 
-Сохраняются Swift 6, AppKit, Carbon/HIToolbox, Core Graphics и Accessibility. Языковая логика реализуется в независимом Swift-пакете NikSwitcherCore.
+Swift 6, AppKit, Carbon/HIToolbox, Core Graphics and Accessibility are saved. Language logic is implemented in an independent Swift package NikSwitcherCore.
 
-| Компонент | Работа в 0.2 |
+| Component | Work at 0.2 |
 |---|---|
-| `KeyboardEventTap` | Наблюдает события, сообщает о границе слова. Обычный пробел передаётся редактору сразу. |
-| `TypedToken` | Сохраняет физические клавиши, видимое слово, источник и один разделитель; выдаёт неизменяемый снимок при границе. |
-| `LayoutService` | Строит альтернативу через UCKeyTranslate для фактически выбранных источников. |
-| `LanguageDetector` (новый) | Оценивает исходный и альтернативный токены, возвращает keep/correct с причиной решения. |
-| `WordLexicon` (новый) | Загружает два локальных частотных списка, предоставляет нормализованные частоты и сведения о версии данных. |
-| `InputCoordinator` | Управляет состоянием автоматики, проверками ревизии, отбрасыванием устаревших решений и отменой. |
-| `TextContext` | Проверяет активное поле, точную границу токена, текст и курсор. |
-| `CorrectionExecutor` | Выполняет уже проверенную транзакцию замены и подтверждает результат до смены источника. |
-| `AppController` / меню | Переключатель автоматики, статус, существующий выбор горячей клавиши. |
+| `KeyboardEventTap` | Observes events, reports on the boundary of the word. The usual space is passed to the editor immediately. |
+| `TypedToken` | Stores physical keys, visible word, source and one separator; gives an immutable picture at the border. |
+| `LayoutService` | Builds an alternative through UCKeyTranslate for actually selected sources. |
+| `LanguageDetector` (new) | Evaluates the original and alternative tokens, returns keep/correct with the reason for the decision. |
+| `WordLexicon` (new) | Downloads two local frequency lists, provides normalized frequencies and data version information. |
+| `InputCoordinator` | Manages the state of automation, audit checks, discarding outdated decisions and undo. |
+| `TextContext` | Checks the active field, the exact token border, text and cursor. |
+| `CorrectionExecutor` | Performs the already verified replacement transaction and confirms the result before changing the source. |
+| `AppController` menu | Automation switch, status, existing shortcut selection. |
 
-Ядро распознавания получает только данные, необходимые для конкретного слова, и не зависит от AX или приложений. Формат данных предусматривает следующие языки, но в 0.2 реально загружаются модели EN и RU.
+The recognition kernel receives only the data needed for a particular word and is independent of AX or applications. The data format includes the following languages, but 0.2 actually loads the EN and RU models.
 
-## 5. Алгоритм автоматического распознавания
+## 5. Automatic recognition algorithm
 
-### 5.1. Снимок ввода и построение кандидатов
+### 5.1. Entering and building candidates
 
-1. Для обычных букв накапливаются физические коды клавиш, Shift/Caps Lock и идентификатор системного источника. Длина ограничена 64 буквами.
-2. При пробеле фиксируется снимок законченного токена. Пробел свободно проходит в редактор.
-3. Для исходного языка оценивается фактически введённое слово.
-4. Из тех же физических клавиш строится вариант в альтернативном источнике. Для русского используется установленная Russian – PC, если именно она настроена у пользователя; при наличии нескольких вариантов выбирается явно определённый системный источник, запоминается его идентификатор.
-5. Если варианты совпадают, неразрешимы или содержат неподдерживаемые символы, исходный ввод сохраняется.
+1. For ordinary letters, physical key codes, Shift/Caps Lock and system source ID are accumulated. The length is limited to 64 letters.
+2. When the space is fixed a snapshot of the finished token. The space passes freely into the editor.
+3. For the source language, the actually entered word is evaluated.
+4. From the same physical keys, an alternative source option is built. For Russian, an installed Russian PC is used if it is configured by the user; if there are several options, a clearly defined system source is selected, its identifier is remembered.
+5. If the variants match, are unsolvable or contain unsupported characters, the original input is saved.
 
-В ABC, например, клавиши `g h b d t n` дают `ghbdtn`, а в Russian – PC — `привет`. Оценка выполняется для обоих вариантов, итоговая замена воспроизводит регистр исходных нажатий.
+The same keys produce `ghbdtn` on ABC and `привет` on Russian – PC. Score both candidates and preserve the original capitalization.
 
-Резервное восстановление по видимому слову из 0.1 остаётся доступным для ручной команды. Основной путь автоматики использует непрерывный подтверждённый физический буфер. В 0.2.1 добавлен резервный путь при наличии проверенного слова непосредственно перед курсором с пробелом и длиной, равной числу наблюдавшихся непрерывных буквенных нажатий. Если физический снимок доступен, редактору разрешено изменить только регистр тех же букв.
+Manual correction retains the 0.1 fallback that reconstructs a visible word. Automatic correction normally uses an uninterrupted buffer of physical keys. In 0.2.1, the fallback requires a verified word and trailing space at the caret. Its length must match the observed keystrokes. When a physical snapshot exists, only a case change by the editor is acceptable.
 
-### 5.2. Первый классификатор
+### 5.2. First classifier
 
-Начать с простых частотных словарей, поставляемых внутри приложения. Пробная версия алгоритма включает следующие правила.
+Start with simple frequency dictionaries supplied within the app. The trial version of the algorithm includes the following rules.
 
-- Для каждого языка хранится словарь нормализованных слов и их частот в сопоставимых единицах, например на миллион токенов корпуса.
-- Для сравнения используется логарифм сглаженной частоты: `score = log(1 + frequencyPerMillion)`. Отсутствие слова в словаре даёт нулевой словарный сигнал.
-- Оригинальный регистр хранится в снимке и восстанавливается после принятия решения. Для словарного поиска применяется lowercasing.
-- Частотный словарь должен знать распространённые словоформы русского языка, а не только начальные формы. Редкие формы и имена оцениваются консервативно.
+- For each language, the vocabulary of normalized words and their frequencies are stored in comparable units, for example per million corpus tokens.
+- For comparison, the logarithm of the smoothed frequency is used: `score = log(1 + frequencyPerMillion)`. The absence of a word in the dictionary gives a zero vocabulary signal.
+- The original register is stored in the image and restored after the decision is made. Lowercasing is used for dictionary search.
+- The frequency dictionary should know the common word forms of the Russian language, not only the initial forms. Rare forms and names are conservatively evaluated.
 
-Стартовая политика принятия решения приведена в таблице.
+The starting decision policy is shown in the table.
 
-| Условие | Решение |
+| Conditionalities | Decision |
 |---|---|
-| Длина 1–2 буквы | Для распространённых самостоятельных слов использовать подтверждённый язык предыдущих обычных слов. Если сигнал недостаточен, дождаться подтверждения от следующего слова; правдоподобный оригинал сохранить. |
-| Длина 3–4 буквы | Исправлять только широко употребимый альтернативный кандидат при неизвестном оригинале и повышенном пороге. |
-| Длина 5–64 буквы | Исправлять известный альтернативный кандидат при слабом оригинале и достаточном отрыве. |
-| Оба слова известны и правдоподобны | Сохранить исходный ввод. |
-| Оба слова неизвестны | Сохранить исходный ввод. |
-| Смешанный алфавит, цифры, неизвестные аббревиатуры, URL, e-mail, пути, код | Сохранить исходный ввод. Для явно известных терминов разрешить проверенное соответствие раскладок. |
-| Неподдерживаемый источник, незавершённое слово либо непроверяемый контекст | Сохранить исходный ввод. |
+| Length 1-2 letters | For common independent words, use the confirmed language of previous ordinary words. If the signal is insufficient, wait for confirmation from the next word; retain the plausible original. |
+| Length 3-4 letters | Correct only a commonly used alternative candidate with an unknown original and an elevated threshold. |
+| Length 5-64 letters | Correct a known alternative candidate with a weak original and sufficient margin. |
+| Both words are known and believable | Save the original input. |
+| Both words are unknown | Save the original input. |
+| Mixed alphabet, numbers, unknown abbreviations, URL, e-mail, paths, code | Save the original input. For clearly known terms, allow verified compliance of layouts. |
+| Unsupported source, unfinished word or unverified context | Save the original input. |
 
-Абсолютные пороги частоты и минимальный отрыв подбираются на отдельной калибровочной выборке. Значения не считаются универсальными до измерений.
+The absolute frequency thresholds and the minimum separation are selected on a separate calibration sample. Values are not considered universal prior to measurement.
 
-Контекст 0.2.3 хранит последний уверенно определённый язык и до трёх ожидающих токенов в пределах 65 символов UTF-16. Известные названия и рекламные сокращения Google, LinkedIn, Ads, CTR, ROI, LTV нейтральны по отношению к языку окружающего текста. Пропущенные слова могут исправляться вместе с последующим словом при точном подтверждении исходного фрагмента. Переход фокуса, ручная смена источника и редактирование сбрасывают ожидающие токены.
+Context 0.2.3 stores the last confidently defined language and up to three waiting tokens within 65 UTF-16 characters. The well-known names and abbreviations of Google, LinkedIn, Ads, CTR, ROI, LTV are neutral with respect to the language of the surrounding text. Missed words can be corrected along with the next word, with accurate confirmation of the original fragment. Shifting focus, manual source change and editing reset the waiting tokens.
 
-Распространённые опечатки EN/RU исправляются по ограниченному явному словарю, в том числе после восстановления раскладки. Для неизвестных слов допускается перестановка соседних букв или удаление повторившейся буквы при достаточно сильном частотном и контекстном сигнале. Поправка в текущем языке не меняет системную раскладку и поддерживает немедленную отмену.
+Common EN/RU typos are corrected using a limited explicit dictionary, including after the layout is restored. For unknown words, it is allowed to rearrange adjacent letters or delete a repeated letter with a sufficiently strong frequency and context signal. The amendment in the current language does not change the system layout and supports immediate undo.
 
-Совместимость определяется доступными возможностями редактирования и точной проверкой исходного диапазона, а не идентификатором приложения. Защищённые, недоступные и неоднозначные поля пропускаются. Для успешно проверенных операций в текущем процессе запоминается рабочий способ замены (AX либо Unicode).
+Compatibility is determined by the available editing capabilities and accurate verification of the original range, not the application ID. Protected, inaccessible and ambiguous fields are skipped. For successfully verified operations in the current process, the working method of replacement (AX or Unicode) is memorized.
 
-Если такой словарный классификатор не достигает целевой полноты, добавить символьные 2–3-граммы EN/RU как дополнительный сигнал. Сначала сравнить точность словаря, n-грамм и комбинированного решения. Неизвестный альтернативный кандидат допускается к автоматическому исправлению только после отдельной проверки качества.
+If such a dictionary classifier does not reach the target completeness, add the symbolic 2–3-gram EN/RU as an additional signal. First, compare the accuracy of the dictionary, n-grams and the combined solution. An unknown alternative candidate is allowed to be automatically corrected only after a separate quality check.
 
-### 5.3. Псевдокод
+### 5.3. Pseudocodone
 
 ```text
 onWordBoundary(snapshot):
@@ -137,126 +137,126 @@ onWordBoundary(snapshot):
     scheduleVerifiedCorrection(snapshot, alternative)
 ```
 
-Слабый языковой или контекстный сигнал сам по себе не запускает смену системного источника.
+A weak language or context signal does not, by itself, trigger a system source change.
 
-## 6. Безопасное исправление на лету
+## 6. Safe fix on the fly
 
-### 6.1. Порядок событий
+### 6.1. Order of events
 
-При первом варианте реализации callback event tap не блокирует обычные события и не задерживает пробел. Нормализация слова и оценка словаря выполняются вне callback, без ожидания AX внутри него.
+In the first embodiment, callback event tap does not block normal events and does not delay the gap. Word normalization and vocabulary evaluation are performed outside of callback, without waiting for AX inside it.
 
-После поступления пробела выполняется транзакция.
+After the gap is received, a transaction is performed.
 
-1. Координатор проверяет, что ревизия ввода, активный процесс, поле и источник не изменились.
-2. Дожидается подтверждения, что исходное слово и пробел действительно присутствуют перед курсором. Проверка имеет ограниченный срок ожидания.
-3. Передаёт исполнителю диапазон исходного слова с пробелом и альтернативу с тем же пробелом.
-4. Повторно подтверждает выделение, выполняет Unicode-вставку либо проверяемую AX-замену.
-5. После проверки нового текста и курсора переключает системный источник.
-6. Сохраняет запись об операции до первой утраты актуальности и возвращается к наблюдению.
+1. The coordinator checks that the input audit, active process, field and source have not changed.
+2. It is awaiting confirmation that the original word and space are actually present in front of the cursor. The inspection has a limited waiting period.
+3. Transmits to the executor a range of the original word with a space and an alternative with the same space.
+4. Re-confirms the selection, performs Unicode insert or testable AX replacement.
+5. After checking the new text and cursor switches the system source.
+6. Keeps a record of the operation until the first loss of relevance and returns to observation.
 
-При невозможности подтвердить состояние текста операции прекращаются. Если замена состоялась, а переключение источника не удалось, сохраняется механизм безопасного восстановления исходного текста при неизменном поле и ревизии.
+If it is impossible to confirm the state of the text, operations are terminated. If the replacement has taken place, and the switching of the source failed, the mechanism of safe recovery of the source text with an unchanged field and revision is maintained.
 
-### 6.2. Быстрый ввод
+### 6.2. Quick input
 
-Основной риск — следующий символ приходит раньше завершения замены. В первом варианте устаревший план отбрасывается до внесения изменений; начатая операция не должна перезаписывать новый пользовательский ввод.
+The main risk is that the next symbol arrives before the replacement is completed. In the first embodiment, an outdated plan is discarded before changes are made; the operation started must not overwrite the new user input.
 
-На реальных последовательностях измеряются доля пропущенных границ, задержка и число конфликтов при непрерывной печати. Если пропуски мешают смешанному набору, приоритетны следующие меры.
+Real-world sequences measure the percentage of missed borders, delay and number of conflicts in continuous typing. If omissions interfere with mixed recruitment, the following measures are of priority.
 
-- перенести предварительную оценку кандидатов на момент накопления букв, чтобы после пробела выполнять только проверку контекста и применение;
-- уменьшить повторные AX-вызовы, сохраняя проверку безопасности непосредственно перед изменением;
-- отдельно исследовать ограниченную упорядоченную обработку следующих событий только при воспроизводимой необходимости.
+- transfer the preliminary assessment of candidates at the time of accumulation of letters, so that after a space only perform context check and application;
+- Reduce repeated AX calls by maintaining a security check immediately before the change
+- to investigate separately the limited orderly processing of the following events only when reproducible need arises.
 
-Любой вариант должен сохранять все клавиши и их порядок при отказах и отмене. До подтверждения этих свойств задержка и повторная отправка обычных символов не включаются в стабильную сборку.
+Any option should save all the keys and their order in case of failures and undo operations. Until these properties are confirmed, the delay and re-sending of normal characters is not included in the stable build.
 
-### 6.3. Отмена
+### 6.3. Undo
 
-Текущая выбранная горячая клавиша работает как немедленная отмена, пока запись актуальна. Она восстанавливает исходное слово с разделителем, курсор и прежний источник. Отмена временно подавляет повторное автоматическое исправление того же результата до следующей границы слова или явной смены контекста.
+The current selected hotkey works as an immediate undo as long as the recording is up to date. It restores the original word with a separator, cursor and previous source. Cancel temporarily suppresses the repeated automatic correction of the same result to the next word boundary or explicit change of context.
 
-Ревизия, смена фокуса, ручная смена раскладки, новый текст, защищённый ввод и невозможность подтвердить актуальный результат прекращают возможность отмены. Если продолженный ввод делает старую запись неактуальной, горячая клавиша снова становится ручной командой исправления.
+Audit, change of focus, manual change of layout, new text, secure input and inability to confirm the actual result cease the possibility of undo. If continued input makes the old record irrelevant, the shortcut becomes a manual correction command again.
 
-## 7. Минимальный интерфейс
+## 7. Minimum interface
 
-Строка меню остаётся компактной: фирменный знак N. и текущий источник EN, RU или UK. При отключённой автоматике индикатор показывает понятное состояние паузы.
+The menu line remains compact: brand name N. and the current source EN, RU or UK. When the automatics are turned off, the indicator shows an understandable pause state.
 
-В меню доступны следующие команды.
+The following commands are available on the menu.
 
-- Автоматическое исправление — включено / выключено.
-- Текущая раскладка и статус.
-- Клавиша исправления / отмены — существующий выбор.
-- Диагностика, разрешения, выход.
+- Automatic fix - on/off.
+- Current layout and status.
+- The correction/undo key is an existing choice.
+- Diagnostics, permits, exit.
 
-В отладочных сборках автоматика включается пользователем после прохождения системных тестов. Для готовой версии 0.2 автоматический режим может быть включён по умолчанию после первоначальной выдачи системных разрешений и успешной загрузки словарей. Выбранные настройки сохраняются локально.
+In debugging builds, automation is turned on by the user after passing system tests. For the finished version 0.2, automatic mode can be enabled by default after initial system permissions are issued and dictionaries are successfully loaded. Selected settings are saved locally.
 
-## 8. Словари и приватность
+## 8. Dictionaries and privacy
 
-- Подобрать отдельно два частотных набора EN/RU с проверяемым происхождением и разрешением на перераспространение. Проверка лицензии и необходимого указания авторства — условие включения ресурса в репозиторий и приложение.
-- Подготовить воспроизводимый скрипт импорта, версию источников, манифест данных, формат частот и перечень лицензий.
-- На первом этапе использовать обычные словари Swift. Оптимизировать формат хранения только по результатам измерений.
-- Модели и правила полностью локальны. Ошибка загрузки словаря отключает только автоматику; ручной режим сохраняется.
-- Нет телеметрии, серверной части, облачного распознавания, отправки клавиш, истории ввода или записи пользовательских фраз.
-- Текущие физические клавиши и последняя запись отмены хранятся временно в памяти. Диагностика фиксирует технические статусы и обезличенные метрики производительности на контрольных тестах.
+- Separately select two EN/RU frequency sets with verifiable origin and redistribution permission. Verification of the license and the necessary indication of authorship is a condition for including the resource in the repository and application.
+- Prepare a reproduced import script, source version, data manifest, frequency format and license list.
+- In the first stage, use the usual Swift dictionaries. Optimize the storage format only based on measurement results.
+- Models and rules are completely local. The dictionary loading error only disables automation; manual mode is maintained.
+- There is no telemetry, server-side, cloud recognition, keyboarding, input history or user phrase recording.
+- Current physical keys and the last undo record are stored temporarily in memory. Diagnostics captures technical statuses and impersonal performance metrics on control tests.
 
-## 9. План работ на следующую итерацию
+## 9. Work plan for the next iteration
 
-Ориентир — два рабочих спринта, до десяти рабочих дней на первый внутренний результат при доступности тестовой среды. Длительность публичной стабилизации зависит от результатов интеграции и качества словарей.
+The benchmark is two working sprints, up to ten working days for the first internal result with the availability of the test environment. The duration of public stabilization depends on the results of integration and the quality of dictionaries.
 
-| День | Этап | Результат |
+| Day | Phase | Result |
 |---|---|---|
-| 1 | Зафиксировать базу 0.1, завершить обязательную матрицу ручной замены | Воспроизводимые проверки TextEdit и Chrome, результаты Telegram/Google Docs, известные неподдерживаемые поля. |
-| 2 | Разобрать подпись, выбрать данные и формат | План стабильной отладочной подписи; два документированных частотных набора. |
-| 3 | Импорт и тестовый корпус | Локальные ресурсы, генерация ошибочных последовательностей через таблицы раскладок, раздельные наборы калибровки и оценки. |
-| 4–5 | Ядро автоматического распознавания | `WordLexicon`, `LanguageDetector`, правила keep/correct, unit-тесты и первые измерения. |
-| 6 | Событие границы, привязка к существующему исполнителю | Первая рабочая автоматика после пробела в TextEdit в обе стороны. |
-| 7 | Отмена, подавление повторов, пауза | Ручное исправление и немедленная отмена сохраняются; пользователь управляет автоматикой из меню. |
-| 8 | Chrome и другие приложения | Проверены input/textarea/contenteditable, обычный чат, ограничения защищённых и неподдерживаемых полей. |
-| 9 | Проверка смешанного ввода, скорости, калибровка | Отчёты точности и задержек, устранены выявленные регрессии. |
-| 10 | Стабилизация и решение о 0.2 | Рабочая сборка, отчёт, матрица совместимости и условия допуска к дальнейшему развитию. |
+| 1 | Lock the base 0.1, complete the mandatory manual replacement matrix | TextEdit and Chrome playable checks, Telegram/Google Docs results, known unsupported fields. |
+| 2 | Disassemble the signature, select data and format | Stable debugging signature plan; two documented frequency sets. |
+| 3 | Import and test case | Local resources, generation of erroneous sequences through layout tables, separate sets of calibration and evaluation. |
+| 4–5 | Automatic recognition core | `WordLexicon`, `LanguageDetector`Keep/correct rules, unit tests and first measurements. |
+| 6 | Boundary event, binding to an existing performer | The first working automation after the gap in TextEdit in both directions. |
+| 7 | Undo, suppression of repetitions, pause | Manual fixes and immediate undo operations are saved; the user controls the automation from the menu. |
+| 8 | Chrome and other applications | Checked input/textarea/contenteditable, regular chat, limitations of protected and unsupported fields. |
+| 9 | Check of mixed input, speed, calibration | Accuracy and delay reports, identified regressions eliminated. |
+| 10 | Stabilization and decision on 0.2 | Working build, report, compatibility matrix and conditions of admission to further development. |
 
-Если проверка ручной интеграции для конкретного редактора не пройдена, его автоматический режим остаётся отключён до подтверждения безопасности. Лингвистическое ядро и тестовые данные при этом можно разрабатывать независимо.
+If the manual integration check for a particular editor is not passed, its automatic mode remains disabled until security is confirmed. The linguistic core and test data can be developed independently.
 
-## 10. Проверки и критерии приёмки
+## 10. Checks and acceptance criteria
 
-### 10.1. Языковая модель
+### 10.1. Language model
 
-Тестовый корпус включает корректный ввод EN/RU, синтетические ошибки обеих направленных пар, смешанные фразы, редкие словоформы, имена, аббревиатуры, технические токены. Корпуса разделяются по источникам/документам между калибровкой и независимой проверкой, чтобы исключить повторное использование оценочных примеров.
+The test case includes correct EN/RU input, synthetic errors of both directed pairs, mixed phrases, rare word forms, names, abbreviations, technical tokens. The enclosures are separated by source/document between calibration and independent verification to prevent the reuse of evaluative examples.
 
-| Метрика | Цель 0.2 |
+| Metrica | Target 0.2 |
 |---|---|
-| Precision автоматических исправлений | ≥ 99% на независимом наборе. |
-| False positives среди корректных слов | ≤ 0,1%. |
-| Recall однозначных ошибок EN → RU и RU → EN | ≥ 85% отдельно для каждого направления. |
-| Правильность целевого source ID | ≥ 99% среди корректируемых однозначных случаев. |
-| Сохранность текста и порядка событий | 0 потерянных и повреждённых символов в интеграционной регрессии. |
-| Время оценки | p95 ≤ 5 мс на Apple M1 либо отдельно опубликовать фактическое измерение доступной машины. |
-| Время исправления | p95 ≤ 50 мс от достаточного подтверждения токена до окончания операции в простых редакторах. |
+| Precision of Automatic Corrections | ≥ 99% on an independent set. |
+| False positives among correct words | ≤ 0,1%. |
+| Remembering unambiguous errors EN → RU and RU → | ≥ 85% individually for each direction. |
+| Correctness of target source ID | ≥ 99% among corrected single-digit cases. |
+| Preservation of the text and order of events | Lost and damaged symbols in integration regression. |
+| Time of assessment | p95 ≤ 5 ms on the Apple M1 or separately publish the actual measurement of the available machine. |
+| Time for correction | p95 ≤ 50 ms from sufficient confirmation of the token before the end of the transaction in simple editors. |
 
-Это критерии планирования, результаты ещё предстоит измерить. В отчёте указать размеры выборок, точность по направлениям и длинам, долю отказов и фактическую частоту пропуска из-за быстрого ввода.
+These are planning criteria, and the results have yet to be measured. In the report, indicate sample sizes, accuracy in directions and lengths, failure rate and actual skip frequency due to rapid input.
 
-### 10.2. Контрольные сценарии
+### 10.2. Control scenarios
 
-| ID | Тест | Ожидается |
+| ID | Test | Expected |
 |---|---|---|
-| A01 | EN `ghbdtn` + Space | `привет `, RU, курсор после пробела. |
-| A02 | RU `руддщ` + Space | `hello `, EN, курсор после пробела. |
-| A03 | `Hello ` в EN, `привет ` в RU | Корректные слова сохраняются, источник остаётся прежним. |
-| A04 | Непрерывная смешанная фраза из раздела 1 | Оба перехода происходят автоматически, весь текст сохранён. |
-| A05 | Немедленная горячая клавиша после автоисправления | Восстановлены слово, пробел и прежняя раскладка. Повторной автоматики для того же результата нет. |
-| A06 | Имя, короткое слово, URL, код, цифры, аббревиатура | Исходный ввод сохраняется при недостаточной уверенности. |
-| A07 | Shift, Caps Lock, Backspace, выделение, вставка, смена окна | Регистр сохранён, устаревшие токены сбрасываются. |
-| A08 | Новая клавиша во время подготовки замены | Нет потери, перестановки или дублирования символов. |
-| A09 | Пароль, Secure Input, неподдерживаемый редактор | Вмешательства нет; временный буфер сбрасывается. |
-| A10 | ABC + Russian – PC + Ukrainian | EN/RU исправляются; в UK обычный ввод и сочетания не перехватываются для исправления. |
-| A11 | Пауза автоматики, ручное исправление | Автоисправление отключено, ручная команда работает. |
-| A12 | Нет доступа Event Posting при активных AX/Input Monitoring | Используется подтверждаемая AX-замена там, где она поддерживается; безопасный отказ в остальных случаях. |
+| A01 | EN `ghbdtn` + Space | `привет ` RU, cursor after space. |
+| A02 | RU `руддщ` + Space | `hello `EN, cursor after space. |
+| A03 | `Hello ` in EN, `привет ` ru | Correct words are preserved, the source remains the same. |
+| A04 | Continuous mixed phrase from section 1 | Both transitions occur automatically, all text is saved. |
+| A05 | Immediate hotkey after autocorrection | The word, space and former layout were restored. There is no automatic response for the same result. |
+| A06 | Name, short word, URL, code, numbers, abbreviation | Initial input is maintained with insufficient confidence. |
+| A07 | Shift, Caps Lock, Backspace, highlight, insert, change windows | The register is saved, outdated tokens are reset. |
+| A08 | New key during replacement preparation | There is no loss, permutation or duplication of symbols. |
+| A09 | Password, Secure Input, unsupported editor | There is no interference; the temporary buffer is dropped. |
+| A10 | ABC + Russian – PC + Ukrainian | EN/RU are corrected; in the UK, normal input and combinations are not intercepted for correction. |
+| A11 | Automation pause, manual fix | Auto-correct is off, manual command is running. |
+| A12 | Event Posting is not available with active AX/Input Monitoring | Confirmable AX replacement is used where it is supported; safe failure is used in other cases. |
 
-### 10.3. Интеграционная матрица
+### 10.3. Integration matrix
 
-Первые редакторы — TextEdit и локальная HTML-страница в Chrome (input, textarea, contenteditable, password). Затем Telegram и Google Docs на тестовых документах, без отправки сообщений. Адресная строка Chrome проверяется отдельно из-за автодополнения. Для каждого поля фиксируются результат, поддерживаемая стратегия, сохранность текста, задержка и возможность отмены.
+The first editors are TextEdit and a local HTML page in Chrome (input, textarea, contenteditable, password). Then Telegram and Google Docs on test documents, without sending messages. Chrome’s address bar is checked separately due to auto-addition. For each field, the result, supported strategy, text safety, delay and undo are recorded.
 
-При быстрых тестах использовать воспроизводимые физические последовательности на разных скоростях (ориентиры 40, 80 и 120 слов/мин) и реальные смешанные фразы. Оценивать всю последовательность, включая продолжение ввода сразу после смены источника.
+In fast tests, use reproducible physical sequences at different speeds (the 40, 80 and 120 word/min reference points) and real mixed phrases. Evaluate the entire sequence, including continuing to enter immediately after a source change.
 
-## 11. Условие завершения 0.2
+## 11. Completion condition 0.2
 
-NikSwitcher 0.2 выпускается как рабочий прототип автоматики после выполнения сценариев A01–A12 в объявленных поддерживаемых полях, измерения качества модели и подтверждения непрерывного смешанного ввода без потери текста. Должен сохраняться работающий ручной режим 0.1.
+NikSwitcher 0.2 is released as a working prototype of automation after running A01–A12 scripts in declared supported fields, measuring model quality and confirming continuous mixed input without loss of text. Manual mode 0.1 shall be maintained.
 
-Если требования безопасности выполняются, но доля исправленных слов или задержка недостаточны, итерация остаётся внутренней до улучшения словарей и порядка событий. После подтверждения 0.2 следующий этап — 0.3 с украинской языковой моделью и разрешением неоднозначностей RU/UK.
+If security requirements are met but the proportion of corrected words or delay is insufficient, iteration remains internal until dictionaries and event order improve. After confirmation of 0.2, the next stage is 0.3 with the Ukrainian language model and resolution of RU/UK ambiguities.

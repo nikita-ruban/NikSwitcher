@@ -1,117 +1,117 @@
-# NikSwitcher 0.2 — отчёт внутренней проверки
+# NikSwitcher 0.2 – Internal Verification Report
 
-## Состояние
+## Status
 
-Реализован первый автоматический классификатор EN/RU, исправление после обычного пробела, локальные частотные ресурсы, отдельный переключатель автоматики, сохранение ручной команды и немедленной отмены. Версия 0.2.0 остаётся внутренним прототипом до завершения системных тестов и испытаний непрерывного набора.
+Implemented the first automatic EN/RU classifier, fix after a normal space, local frequency resources, separate automatic switch, manual command saving and immediate undo. Version 0.2.0 remains an internal prototype until system tests and continuous typing testing are completed.
 
-Рабочая версия 0.1 сохранена как отдельная база разработки. Автоматический режим первоначально активируется явной настройкой.
+The working version 0.1 is saved as a separate development base. The automatic mode is initially activated by explicit setting.
 
-## Языковые ресурсы
+## Language resources
 
-Два словаря содержат 100 000 английских и 150 000 русских словоформ. Частоты получены из wordfreq 3.1.1 и представлены в сотых долях Zipf. Ресурсы сжаты для хранения, при загрузке используются обычные Swift-словари.
+The two dictionaries contain 100,000 English and 150,000 Russian word forms. The frequencies are derived from wordfreq 3.1.1 and are represented in hundredths of Zipf. Resources are compressed for storage, the usual Swift dictionaries are used at load time.
 
-- [wordfreq](https://github.com/rspeer/wordfreq), автор Robyn Speer.
-- [Описание лицензий и атрибуции](https://github.com/rspeer/wordfreq/blob/master/NOTICE.md).
-- [Манифест ресурсов](Packages/NikSwitcherCore/Sources/InputCore/Resources/lexicon-manifest.json) и [скрипт генерации](Scripts/generate_lexicons.py).
+- [wordfreq](https://github.com/rspeer/wordfreq), by Robyn Speer.
+- [Description of licenses and attributions](https://github.com/rspeer/wordfreq/blob/master/NOTICE.md).
+- [Resource manifest](Packages/NikSwitcherCore/Sources/InputCore/Resources/lexicon-manifest.json) and [generation script](Scripts/generate_lexicons.py).
 
-Код распространяется под Apache-2.0, производные словарные ресурсы — под CC BY-SA 4.0 с отдельными уведомлениями об авторстве. Приложение загружает модели локально, сетевых запросов от приложения для распознавания нет.
+The code is distributed under Apache-2.0, derivative vocabulary resources - under CC BY-SA 4.0 with separate authorship notices. The application loads models locally, there are no network requests from the application for recognition.
 
-## Калибровка и независимая оценка
+## Calibration and independent evaluation
 
-Использованы общедоступные контрольные разделы dev и test версии 2.17 Universal Dependencies: [English EWT](https://universaldependencies.org/treebanks/en_ewt/) и [Russian GSD](https://universaldependencies.org/treebanks/ru_gsd/index.html).
+The dev and test sections of 2.17 Universal Dependencies are used: [English EWT](https://universaldependencies.org/treebanks/en_ewt/) and [Russian GSD](https://universaldependencies.org/treebanks/ru_gsd/index.html).
 
-Калибровка проведена на dev, тестовая оценка на отдельном разделе test. Для ошибок искусственно преобразованы цельные слова (3–64 буквы, обычный регистр) через ANSI/Russian – PC. Корректный ввод проверен на поверхностных токенах исходных текстов, включая пунктуацию. Оценка выполнена тем же Swift-классификатором, который использует приложение. Возможное пересечение открытых источников корпуса wordfreq с исходными текстами UD не проверялось. Данные оценки не поставляются в приложении и не содержат скрыто собранного ввода пользователей.
+Calibration is performed on dev, test score on a separate test section. For errors, whole words (3-64 letters, ordinary case) are artificially converted via ANSI/Russian – PC. Correct input is verified on surface source tokens, including punctuation. The evaluation is performed by the same Swift classifier that uses the application. The possible intersection of open source wordfreq with UD source code has not been verified. These ratings are not supplied in the application and do not contain hidden collected user input.
 
-Пороги в сотых долях Zipf зафиксированы после калибровки: 360 для коротких слов, 210 для длинных и минимум 250 для кандидатов с пунктуацией, соответствующей физическим клавишам русских букв. Известный оригинал или правдоподобный английский сегмент сохраняется. При калибровке обнаружен и исправлен ложный случай `it.` → `шею`: короткие исходные слова защищаются при наличии пунктуации.
+Thresholds in hundredths of Zipf are fixed after calibration: 360 for short words, 210 for long and at least 250 for candidates with punctuation corresponding to the physical keys of Russian letters. The well-known original or believable English segment is retained. When calibrating, a false case was detected and corrected `it.` → `шею` Short initial words are protected when punctuated.
 
-### Итоговый тестовый набор
+### Final test set
 
-| Направление | Исправимых контрольных ошибок | Исправлено | Recall | Precision |
+| Direction | Eligible test cases | Corrected | Recall | Precision |
 |---|---:|---:|---:|---:|
 | EN → RU | 5 571 | 4 784 | 85,87% | 100,00% |
 | RU → EN | 13 454 | 12 954 | 96,28% | 100,00% |
 
-| Контрольный показатель | Результат |
+| Benchmark | Result |
 |---|---:|
-| Корректные токены EN | 21 533 |
-| Корректные токены RU | 9 446 |
-| Ложные исправления на проверенных корректных токенах | 0 из 30 979 |
-| p95 оценки словарного решения EN | 0,005 мс |
-| p95 оценки словарного решения RU | 0,007 мс |
+| Correct EN tokens | 21 533 |
+| Correct RU tokens | 9 446 |
+| False corrections on verified correct tokens | 0 out of 30,979 |
+| p95 evaluation of EN vocabulary solution | 0.005 ms |
+| p95 evaluation of dictionary solution RU | 0.007 ms |
 
-Результат 100% precision относится к этой выборке и не является гарантией отсутствия ложных исправлений в повседневном тексте. Время оценено отдельно от AX, вставки текста и изменения источника ввода.
+The 100% precision result is relevant to this sample and does not guarantee that there will be no false corrections in the text. Time is rated separately from AX, text insertion and input source change.
 
-### Повторение оценки
+### Repeated evaluation
 
-Получить разделы dev и test из официальных репозиториев Universal Dependencies с тегом r2.17, сохранив их в локальный каталог как `en-dev.conllu`, `en-test.conllu`, `ru-dev.conllu`, `ru-test.conllu`.
+Receive dev and test sections from the official Universal Dependencies repositories tagged r2.17, saving them to a local directory as `en-dev.conllu`, `en-test.conllu`, `ru-dev.conllu`, `ru-test.conllu`.
 
 ```bash
 swift run --package-path Packages/NikSwitcherCore LexiconBenchmark CORPUS_DIRECTORY dev
 swift run --package-path Packages/NikSwitcherCore LexiconBenchmark CORPUS_DIRECTORY test
 ```
 
-Исходные файлы:
+Source files:
 - https://github.com/UniversalDependencies/UD_English-EWT/tree/r2.17
 - https://github.com/UniversalDependencies/UD_Russian-GSD/tree/r2.17
 
-## Проверка реализации
+## Verification of implementation
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| SwiftPM, 13 тестов ядра | Пройдено, 0 ошибок |
-| Xcode, Debug arm64 | Успешная сборка |
-| Подпись приложения | Проверяется, локальная ad-hoc |
-| Загрузка языковой модели из ресурсов приложения | Подтверждена при запуске |
-| Контрольный сценарий автоматической замены и отмены TextEdit | Подтверждён в 0.2.0 одноразовым интеграционным тестом |
-| Chrome: input, textarea, contenteditable | Ожидается интеграционная проверка |
-| Telegram, Google Docs | Ожидается проверка совместимости |
-| Непрерывный смешанный набор, скорость, сохранность событий | Требуется системная проверка |
-| Отзыв и выдача разрешений после новой подписи | Требуется повторно предоставить доступы текущей отладочной сборке |
+| SwiftPM, 13 core tests | Passed, 0 errors |
+| Xcode, Debug arm64 | Successful build |
+| Signature of the application | Checked, local ad-hoc |
+| Downloading the language model from application resources | Confirmed at launch |
+| Automatic replacement and undo of TextEdit | Confirmed in 0.2.0 by a one-time integration test |
+| Chrome: input, textarea, contenteditable | Integration audit is expected |
+| Telegram, Google Docs | Compatibility checks are expected |
+| Continuous mixed set, speed, safety of events | Systemic verification is required |
+| Revocation and issuance of permits after a new signature | Required to re-access the current debugging build |
 
-В начальной 0.2.0 автоматика была ограничена полями TextEdit и Chrome. В 0.2.1 поддержка распространена на проверяемые редактируемые многострочные поля и поля известных чат-приложений. Адресная строка, терминалы, редакторы кода, защищённый ввод и активная украинская раскладка исключены из автоматического режима. Ручная команда остаётся доступной в ранее поддерживаемых контекстах.
+In the initial 0.2.0, automation was limited to TextEdit and Chrome fields. In 0.2.1, support is extended to verifiable editable multi-line fields and fields of known chat applications. Address bar, terminals, code editors, protected input and active Ukrainian layout are excluded from automatic mode. The manual command remains available in previously supported contexts.
 
-Обычный пробел передаётся редактору без задержки. Автоматическая операция начинает изменение только после подтверждения слова и разделителя. При получении нового события до применения устаревший план отбрасывается. Остаётся проверить долю пропусков и сохранность текста при высокой скорости печати.
+The usual space is passed to the editor without delay. The automatic operation begins the change only after the word and separator are confirmed. Upon receipt of a new event prior to application, the outdated plan is discarded. It remains to check the proportion of omissions and text safety at high typing speed.
 
-## Исправления 0.2.1
+## Corrections 0.2.1
 
-Контрольный вызов автоматического алгоритма 0.2.0 в TextEdit успешно исправил слово с пробелом, переключил источник и восстановил исходный текст при отмене. Одна операция заняла 84 мс; цель p95 50 мс ещё не подтверждена. После отмены редактор мог применить собственную капитализацию, поэтому добавлена проверка того же слова с изменённым регистром.
+The 0.2.0 automatic algorithm check call in TextEdit successfully corrected the space word, switched the input source and restored the text code when canceled. One operation took 84 ms; the p95 target of 50 ms has not yet been confirmed. After the undo, the editor could use its own capitalization, so a check of the same word with the changed register was added.
 
-В 0.2.1 поддержка распространена на проверяемые редактируемые многострочные поля и поля известных чат-приложений, включая ChatGPT и Telegram. Изменены фильтрация назначения физических событий и обработка токена после очистки или выделения текста. При утрате физического снимка допускается восстановление слова непосредственно перед курсором с подтверждённым пробелом, только если его длина равна числу наблюдавшихся непрерывных буквенных нажатий. Диагностика фиксирует этап отказа без текста пользователя.
+In 0.2.1, support is extended to verifiable editable multi-line fields and fields of known chat applications, including ChatGPT and Telegram. The filtering of the assignment of physical events and the processing of the token after cleaning or highlighting the text have been changed. If the physical image is lost, it is allowed to restore the word immediately before the cursor with a confirmed space only if its length is equal to the number of continuous letter presses observed. Diagnostics captures the stage of failure without a user text.
 
-Сборка 0.2.1 и 13 тестов ядра прошли. Проверку физического ввода в ChatGPT требуется повторить после восстановления системных разрешений.
+Assembling 0.2.1 and 13 core tests passed. The physical input check in ChatGPT must be repeated after the system permissions are restored.
 
-## Проверка 0.2.2
+## Verification 0.2.2
 
-В 0.2.1 успешная автоматическая коррекция подтверждена обычным физическим вводом. Отдельные операции в реальных полях заняли от 67 до 134 мс; цель p95 пока не подтверждена.
+In 0.2.1, a successful automatic correction is confirmed by normal physical input. Individual operations in real fields took between 67 and 134 ms; the p95 target has not yet been confirmed.
 
-В 0.2.2 добавлены контекстные короткие слова, нейтральные маркетинговые термины и точные преобразования CTR, ROI, LTV. Один неоднозначный короткий токен может ожидать подтверждения от следующего слова; при объединении операции обязательно подтверждается точный исходный фрагмент. Добавлена явная ограниченная поправка для варианта Googlle при восстановлении Google из неверной раскладки. Это не распространяется на другие опечатки.
+In 0.2.2, contextual short words, neutral marketing terms and precise transformations of CTR, ROI, LTV are added. One ambiguous short token can expect confirmation from the next word; when combining an operation, the exact original fragment is necessarily confirmed. Added a clear limited amendment to the Googlle option when restoring Google from an incorrect layout. This does not apply to other typos.
 
-Для ускорения автоматики применяется прямая замена AXSelectedText с немедленной проверкой её фактического результата. Unicode-вставка используется при сохранении исходного выделения и безопасном резервном сценарии. Ручная команда сохраняет проверенную прежнюю стратегию.
+To speed up automation, direct replacement of AXSelectedText is used with immediate verification of its actual result. Unicode insert is used to save the original selection and secure backup scenario. The manual command retains the tried-and-true old strategy.
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| Unit-тесты ядра | 14 из 14 |
-| Регрессия предыдущего контрольного корпуса | EN→RU 85,87%; RU→EN 96,28%; 0 ложных исправлений из 30 979 контрольных токенов |
-| Отдельные сценарии | Проверены контекстные b/и, z/я, ф/a, yt/не, CTR, ROI, LTV, Google, LinkedIn, Ads |
-| Xcode, Debug arm64 | Успешная сборка 0.2.2 |
-| Проверка объединённого короткого слова, терминов и скорости в реальных редакторах | Ожидается после восстановления системного доступа новой сборки |
+| Unit kernel tests | 14 out of 14 |
+| Regression of the previous control building | EN→RU 85.87%; RU→EN 96.28%; 0 false fixes out of 30,979 control tokens |
+| Separate scenarios | Contextual b/i, z/i, f/a, yt/not, CTR, ROI, LTV, Google, LinkedIn, Ads |
+| Xcode, Debug arm64 | Successful build of 0.2.2 |
+| Testing the combined short word, terms and speed in real editors | Expected after the restoration of system access to the new build |
 
-Подготовлены отладочные контрольные сценарии для обычного текста, короткого слова с последующим токеном, аббревиатуры и точного маркетингового варианта. Они используют штатную транзакцию исправления и отмены, ограничены фиксированными тестовыми словами в TextEdit и Chrome.
+Debugging control scenarios for plain text, a short word followed by a token, an abbreviation and an accurate marketing option have been prepared. They use a full-time fix and undo transaction, limited to fixed test words in TextEdit and Chrome.
 
 
-## Проверка 0.2.3
+## Verification 0.2.3
 
-Автоматическое исправление и объединение короткого слова с последующим подтверждены физическим вводом в редакторе чата на 0.2.2. Наблюдались также пропуски при быстром наборе и случаи, когда AX сообщал об успехе без фактической замены, после чего срабатывал Unicode-ввод.
+Automatic correction and consolidation of a short word with subsequent confirmation by physical input in the chat editor on 0.2.2. There were also shortfalls in fast typing and instances where AX reported success without an actual replacement, after which Unicode input was triggered.
 
-В 0.2.3 добавлены локальные правила опечаток, консервативное восстановление повторных и переставленных букв, объединение до трёх ожидающих токенов и выбор подтверждённого способа замены для процесса. Удалены списки разрешённых и исключённых приложений. Допуск определяется возможностями поля, точным исходным текстом, положением курсора и отсутствием защищённого ввода. Проверка конкретных редакторов продолжается.
+In 0.2.3, local typo rules are added, conservative restoration of repeated and rearranged letters, combining up to three waiting tokens, and choosing a confirmed replacement method for the process. Removed lists of allowed and excluded applications. The tolerance is determined by field capabilities, exact source code, cursor position and lack of secure input. Verification of specific editors continues.
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| Unit-тесты ядра | 15 из 15 |
-| EN→RU | Полнота 85,87% |
-| RU→EN | Полнота 96,27% |
-| Ошибочная смена раскладки на корректных токенах | 0 из 30 979 |
-| Поправки орфографии на контрольных токенах | 3 EN, 0 RU; отдельная ручная оценка качества требуется |
-| Xcode, Debug arm64 | Успешная сборка |
+| Unit kernel tests | 15 out of 15 |
+| EN→RU | Completeness 85.87% |
+| RU→EN | Completeness 96.27% |
+| Mistaken change of layout on correct tokens | 0 out of 30,979 |
+| Spelling corrections on control tokens | 3 EN, 0 RU; separate manual quality assessment required |
+| Xcode, Debug arm64 | Successful build |
 
-Оценка корпуса измеряет классификацию отдельных токенов. Она не доказывает совместимость всех редакторов или качество исправления всех орфографических ошибок.
+The corpus valuation measures the classification of individual tokens. It does not prove the compatibility of all editors or the quality of correcting all spelling errors.

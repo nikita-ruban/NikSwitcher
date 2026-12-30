@@ -1,124 +1,126 @@
-# NikSwitcher 1.0 — технический план разработки
+# NikSwitcher 1.0 – Technical Development Plan
 
-**Редакция:** 0.2 (согласована после архитектурного ревью) · 27 декабря 2026 г.
+> Historical design document. See the [README](README.md) for implemented features and current limitations.
 
-**Статус:** проект архитектуры и плана реализации
+**Revision:** 0.2 (agreed after architectural review) · 27 December 2026
 
-**Связанные документы:** [Концепция продукта](PRODUCT_SPEC.md), [Исследование конкурентов](RESEARCH.md), [план прототипа 0.1](PROTOTYPE_0.1.md).
+**Status:** architecture and implementation plan
 
-## 0. Принятая стратегия разработки
+**Related documents:** [Product concept](PRODUCT_SPEC.md), [Competitor research](RESEARCH.md), [prototype plan 0.1](PROTOTYPE_0.1.md).
 
-NikSwitcher 0.1 ограничен ручным преобразованием между EN и RU, отменой, минимальным меню и проверкой системного ввода. Прототип проверяется до разработки автоматической модели. Затем последовательно добавляются автоматика EN/RU (0.2), UK (0.3), CS (0.4), настройки/исключения и качество (0.5). Целевой продукт 1.0 поддерживает все четыре языка.
+## 0. Adopted development strategy
 
-Согласованные изменения архитектуры: первым проверяется исполнитель Backspace + Unicode с защитой контекста; автоматическая операция после обычного прохождения границы реализуется и измеряется в 0.2; одиночный Shift исключён из 1.0; программа полностью автономна, без телеметрии. Сложные модели, оптимизированные форматы и прогноз сроков всей разработки откладываются до результатов прототипа. [План прототипа](PROTOTYPE_0.1.md).
+First validate manual EN/RU conversion, undo and the macOS input pipeline in 0.1. Then evaluate automatic correction after a space. The original roadmap scheduled Ukrainian for 0.3 and Czech for 0.4. The README tracks actual delivery.
 
-## 1. Решение в кратком виде
+The [prototype plan](PROTOTYPE_0.1.md) proposed testing Backspace and Unicode insertion with context checks. Measure ordering and latency before intercepting delimiters. Exclude single Shift and telemetry. Defer complex models, storage optimizations and delivery estimates until prototype results are available.
+
+## 1. Summary decision
 
 
-NikSwitcher 1.0 предлагается реализовать как нативное macOS-приложение на Swift 6 для Apple Silicon. Интерфейс — SwiftUI и AppKit. Приложение работает одним пользовательским процессом, без сетевых компонентов, драйверов клавиатуры или привилегированного демона.
+NikSwitcher 1.0 is offered as a native macOS application on Swift 6 for Apple Silicon. The interface is SwiftUI and AppKit. The application runs on a single user process, without network components, keyboard drivers or a privileged demon.
 
-Автоматическое исправление выполняется локальным гибридным алгоритмом: точная реконструкция нажатий через системные раскладки, частотные словари для четырёх языков, символьная статистическая модель и консервативная оценка уверенности. Такой подход позволяет распознавать короткие слова, различать близкие языки, объяснять решение, тестировать его независимо от операционной системы и распространять алгоритм вместе с языковыми ресурсами.
+Automatic correction is performed by a local hybrid algorithm: accurate reconstruction of clicks through system layouts, frequency dictionaries for four languages, symbolic statistical model and conservative confidence assessment. This approach allows you to recognize short words, distinguish close languages, explain the solution, test it independently of the operating system and distribute the algorithm along with language resources.
 
-| Решение | Выбор для 1.0 |
+| Decision | Choice 1.0 |
 |---|---|
-| Платформа | macOS 15+ (предлагаемый минимум), arm64, Apple M1 и новее |
-| Основной язык | Swift 6, строгая проверка конкурентности |
-| Интерфейс | SwiftUI, AppKit, строка меню macOS |
-| Сборка | Xcode, Xcode project, локальный Swift Package Manager |
-| Клавиатурные события | Quartz Event Services / Core Graphics |
-| Источники ввода | HIToolbox / Text Input Sources, `UCKeyTranslate` |
-| Контекст и редактирование | NSWorkspace и Accessibility для проверки контекста; синтетические Backspace + Unicode через Core Graphics, после проверки PoC |
-| Распознавание | Собственное локальное ядро: словари + символьные n-граммы + правила |
-| Языковые ресурсы | Версионированный набор ресурсов EN, RU, UK, CS, воспроизводимый генератор |
-| Инструменты сборки моделей | Python 3, изолированное окружение, закреплённые версии зависимостей |
-| Хранение | UserDefaults и локальный JSON для конфигурации, ресурсов и исключений |
-| Автозапуск | ServiceManagement, `SMAppService.mainApp` |
-| Распространение | GitHub Releases или публичный репозиторий проекта, подписанный и нотарифицированный `.app` в ZIP/DMG |
-| Лицензия кода | Предлагается Apache-2.0; языковые данные лицензируются отдельно по происхождению |
-| Статистика распространения | Публичный счётчик скачиваний GitHub Releases, без сетевого клиента приложения |
-| Тесты | Swift Testing/XCTest, синтетические клавиатурные события, ручные интеграционные проверки |
+| Platform | macOS 15+ (offered minimum), arm64, Apple M1 and newer |
+| Main language | Swift 6, strict concurrency checking |
+| Interface | SwiftUI, AppKit, macOS menu bar |
+| Build | Xcode, Xcode project, and Swift Package Manager |
+| Keyboard events | Quartz Event Services / Core Graphics |
+| Input sources | HIToolbox / Text Input Sources, `UCKeyTranslate` |
+| Context and editing | NSWorkspace and Accessibility for context verification; synthetic Backspace + Unicode via Core Graphics, after PoC validation |
+| Recognizing | Own local core: dictionaries + symbol n-grams + rules |
+| Language resources | Versioned resource set EN, RU, UK, CS, reproducible generator |
+| Model build tools | Python 3, isolated environments, fixed dependency versions |
+| Storage | UserDefaults and local JSON for configuration, resources and exceptions |
+| Auto-start | ServiceManagement, `SMAppService.mainApp` |
+| Spreading | GitHub Releases or public repository of the project, signed and notarized `.app` ZIP/DMG |
+| License of code | Offered Apache-2.0; language data licensed separately by origin |
+| Distribution statistics | GitHub Releases Public Download Counter, without an application network client |
+| Tests | Swift Testing/XCTest, synthetic keyboard events, manual integration checks |
 
-Предлагаемый минимум macOS 15 выбран как компромисс между современным стеком и охватом ранних Apple Silicon. Его нужно окончательно закрепить после проверки системных API на минимальной версии. На 27.12.2026 доступный рабочий компьютер сообщает macOS 26.2 и arm64, но `xcode-select` не находит активных инструментов разработки. До первого прототипа потребуется установить Xcode и определить SDK. Фактическая совместимость механизма перехвата и замены с редакторами ещё не проверена.
+The proposed macOS 15 minimum is chosen as a compromise between the modern stack and the reach of early Apple Silicon. It must be fixed after checking the system APIs on the minimum version. On 27.12.2026, the available desktop computer reports macOS 26.2 and arm64, but `xcode-select` It does not find active development tools. Prior to the first prototype, you will need to install Xcode and determine the SDK. The actual compatibility of the interception and replacement mechanism with the editors has not yet been verified.
 
-## 2. Стек и обоснование
+## 2. Stack and rationale
 
-### 2.1. Swift и системные API
+### 2.1. Swift and System APIs
 
-Swift удобен для нативного arm64-приложения и прямого доступа к фреймворкам Apple. Ядро распознавания остаётся обычным Swift-модулем без зависимости от UI и системного перехвата клавиатуры. Системные адаптеры изолируют платформенные особенности.
+Swift is convenient for native arm64 application and direct access to Apple frameworks. The recognition core remains a regular Swift module without dependence on UI and keyboard interception. System adapters isolate platform features.
 
-| Слой | Технология | Назначение |
+| Layer | Technology | Appointment |
 |---|---|---|
-| Ядро | Swift, Foundation | Типы событий, правила, токенизация, оценка и решение |
-| UI | SwiftUI `MenuBarExtra`, `Settings`, AppKit `NSPanel` при необходимости | Меню, настройки, неактивирующий выбор языка |
-| Фокус | `NSWorkspace`, `AXUIElement` | Активное приложение, сфокусированный элемент и поддерживаемые атрибуты |
-| События | `CGEvent.tapCreate`, `CGEvent`, `CFMachPort` и `CFRunLoop` | Доступ к разрешённым событиям клавиш и изменениям контекста |
-| Разрешения | `AXIsProcessTrustedWithOptions`, функции CG для listen/post access | Определение и запрос доступов в соответствии с ОС |
-| Раскладки | TIS API и `UCKeyTranslate` | Перечень источников, выбор текущего источника, перевод физической клавиши в Unicode |
-| Запуск | `SMAppService.mainApp` | Регистрация и удаление login item |
-| Диагностика | `OSLog` и `os_signpost` | Состояния, длительности, причины пропуска без текста пользователя |
+| Core | Swift, Foundation | Types of Events, Rules, Tokenization, Evaluation and Decision |
+| UI | SwiftUI `MenuBarExtra`, `Settings`, AppKit `NSPanel` if necessary | Menu, settings, non-activating language selection |
+| Focus | `NSWorkspace`, `AXUIElement` | Active application, focused element and supported attributes |
+| Events | `CGEvent.tapCreate`, `CGEvent`, `CFMachPort` and `CFRunLoop` | Access to permitted key events and context changes |
+| Permits | `AXIsProcessTrustedWithOptions` CG functions for listen/post access | Definition and request of access in accordance with the OS |
+| Layouts | TIS API and `UCKeyTranslate` | Source list, current source selection, physical key translation to Unicode |
+| Launch | `SMAppService.mainApp` | Registration and deletion of login item |
+| Diagnostics | `OSLog` and `os_signpost` | State, duration, reasons for omission without user text |
 
-Точные сигнатуры TIS и функций проверки разрешений сверяются с заголовками SDK после установки Xcode. Поддержка `UCKeyTranslate`, событий Core Graphics, `AXUIElement` и SMAppService подтверждается справочниками Apple. [CGEvent](https://developer.apple.com/documentation/coregraphics/cgevent), [UCKeyTranslate](https://developer.apple.com/documentation/coreservices/1390584-uckeytranslate), [AXUIElement](https://developer.apple.com/documentation/applicationservices/axuielement_h), [Accessibility trust](https://developer.apple.com/documentation/applicationservices/1459186-axisprocesstrustedwithoptions), [MenuBarExtra](https://developer.apple.com/documentation/swiftui/menubarextra), [SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice).
+The exact TIS signatures and permission check functions are checked against the SDK headers after Xcode is installed. Support `UCKeyTranslate` Core Graphics events, `AXUIElement` SMAppService is confirmed by Apple directories. [CGEvent](https://developer.apple.com/documentation/coregraphics/cgevent), [UCKeyTranslate](https://developer.apple.com/documentation/coreservices/1390584-uckeytranslate), [AXUIElement](https://developer.apple.com/documentation/applicationservices/axuielement_h), [Accessibility trust](https://developer.apple.com/documentation/applicationservices/1459186-axisprocesstrustedwithoptions), [MenuBarExtra](https://developer.apple.com/documentation/swiftui/menubarextra), [SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice).
 
-### 2.2. Почему собственная языковая модель
+### 2.2. Why Your Own Language Model
 
-Первой версии нужно распознавать намерение по одному короткому слову и физическим клавишам. Языковые классификаторы общего назначения обычно оценивают строку, а не сопоставляют возможные раскладки. Небольшой словарь частот и n-грамм позволяет сравнивать все четыре преобразованных кандидата в одних и тех же условиях, применять пользовательские правила, калибровать пороги и публиковать данные модели.
+The first version needs to recognize intent by one short word and physical keys. General-purpose language classifiers usually evaluate a string rather than matching possible layouts. A small vocabulary of frequencies and n-grams allows you to compare all four converted candidates under the same conditions, apply user rules, calibrate thresholds, and publish model data.
 
-`NaturalLanguage.NLLanguageRecognizer` может оценивать язык фрагмента и выдаёт гипотезы с вероятностями. Его целесообразно включить только как экспериментальный сравнительный классификатор при исследовании качества. Основное решение 1.0 зависит от воспроизводимой открытой модели, а не от закрытых весов системного распознавателя. [Apple NLLanguageRecognizer](https://developer.apple.com/documentation/naturallanguage/nllanguagerecognizer).
+`NaturalLanguage.NLLanguageRecognizer` It can evaluate the language of a fragment and generate hypotheses with probabilities. It should be included only as an experimental comparative classifier in the study of quality. The core solution 1.0 depends on the reproducible open model, not on the closed weights of the system recognizer. [Apple NLLanguageRecognizer](https://developer.apple.com/documentation/naturallanguage/nllanguagerecognizer).
 
-Core ML, большие нейросети, внешние LLM и облачные запросы для языковой обработки не требуются для выбранной архитектуры. Порог эффективности базовой статистической модели будет проверен до принятия решения о более сложной модели.
+Core ML, large neural networks, external LLMs and cloud queries for language processing are not required for the selected architecture. The efficiency threshold of the basic statistical model will be tested before deciding on a more complex model.
 
-### 2.3. Сборка и распространение
+### 2.3. Build and distribution
 
-Рекомендуется обычный Xcode app target с arm64, постоянным bundle identifier и `LSUIElement=true`. Ядро оформляется как локальный Swift Package. Непосредственное использование API macOS остаётся в отдельном модуле. Для первого релиза все зависимости во время выполнения должны ограничиваться системными фреймворками, если прототип не покажет необходимости дополнительной библиотеки.
+Recommended regular Xcode app target with arm64, constant bundle identifier and `LSUIElement=true`. The kernel is designed as a local Swift Package. Direct use of the macOS API remains in a separate module. For the first release, all runtime dependencies should be limited to system frameworks unless the prototype shows the need for an additional library.
 
-С первого прототипа закрепляются постоянный bundle identifier и стабильная подпись сборок через Xcode, чтобы снизить риск повторных запросов TCC после пересборок. На локальном этапе можно использовать бесплатный аккаунт Apple Developer и подходящую подпись для отладки. Платное членство Apple Developer Program (99 USD в год, региональная цена может отличаться) потребуется для Developer ID и публичного распространения. [Требования к подписи](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements), [Apple Developer enrollment](https://developer.apple.com/help/account/membership/program-enrollment).
+From the first prototype, a permanent bundle identifier and stable builds signature via Xcode are secured to reduce the risk of repeated TCC requests after rebuilds. At the local stage, you can use a free Apple Developer account and a suitable signature for debugging. A paid Apple Developer Program membership (US$99 per year, regional price may vary) is required for Developer ID and public distribution. [Signature requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements), [Apple Developer enrollment](https://developer.apple.com/help/account/membership/program-enrollment).
 
-Релизы распространяются напрямую. Публичный релиз требует Developer ID Application, Hardened Runtime, защищённых учётных данных CI, нотарификации и проверки Gatekeeper. Выбор прямого распространения упрощает эксперимент с глобальным вводом, при этом не снимает системных разрешений пользователя. [Apple: Notarizing macOS software](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+Releases are distributed directly. Public release requires Developer ID Application, Hardened Runtime, secure CI credentials, notarization and Gatekeeper verification. The choice of direct distribution simplifies the experiment with global input, while not removing the system permissions of the user. [Apple: Notarizing macOS software](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 
-Отдельный механизм фонового автообновления в версии 1.0 не нужен. Пользователь может устанавливать новые версии вручную с публичной страницы релизов. Программа сохраняет полную автономность при ручной установке обновлений.
+A separate auto-update mechanism is not required in version 1.0. The user can install new versions manually from the public release page. The program retains full autonomy when manually installing updates.
 
-## 3. Архитектура
+## 3. Architecture
 
-### 3.1. Компоненты приложения
+### 3.1. Components of the application
 
 ```mermaid
 flowchart LR
     A[macOS: CGEvent] --> B[KeyboardEventTap]
-    C[macOS: AX и NSWorkspace] --> D[ContextMonitor]
-    E[macOS: TIS и UCKeyTranslate] --> F[LayoutService]
+    C[macOS: AX and NSWorkspace] --> D[ContextMonitor]
+    E[macOS: TIS and UCKeyTranslate] --> F[LayoutService]
     B --> G[InputCoordinator]
     D --> G
     F --> G
     G --> H[InputCore]
     H --> I[CandidateGenerator]
     I --> J[LanguageScorer]
-    K[Lexicons и n-граммы] --> J
+    K[Lexicons and n-grams] --> J
     J --> L[DecisionEngine]
     M[Preferences / Exceptions] --> L
     L --> G
     G --> N[CorrectionExecutor]
-    N --> O[Активное приложение]
+    N --> O[Active application]
     N --> F
     N --> P[UndoRecord]
     Q[SwiftUI / AppKit] <--> G
     Q <--> M
 ```
 
-### 3.2. Границы ответственности
+### 3.2. Limits of responsibility
 
-| Модуль | Ответственность |
+| Module | Responsibility |
 |---|---|
-| `NikSwitcherApp` | Жизненный цикл приложения, composition root, меню, настройки, запрос разрешений, onboarding |
-| `InputCore` | Чистые модели, обработка входа, генерация кандидатов, правила, языковые оценки и решение |
-| `MacIntegration` | Event tap, раскладки, контекст, AX, исполнение исправлений, системные адаптеры |
-| `SettingsStore` | Валидируемая конфигурация, версии схемы, локальные исключения |
-| `LanguageResources` | Пакет данных, манифест, контроль целостности и загрузчики |
-| `ModelBuilder` | Воспроизводимая генерация словарей и n-грамм на этапе разработки |
-| `Evaluation` | Отдельный корпус и CLI для оценки точности, полноты, производительности |
+| `NikSwitcherApp` | Application life cycle, composition root, menu, settings, permission request, onboarding |
+| `InputCore` | Clean models, entry processing, candidate generation, rules, language scores and decision |
+| `MacIntegration` | Event tap, layouts, context, AX, patch execution, system adapters |
+| `SettingsStore` | Validated configuration, schema versions, local exceptions |
+| `LanguageResources` | Data packet, manifest, integrity control and downloaders |
+| `ModelBuilder` | Reproducible generation of dictionaries and n-grams in the development phase |
+| `Evaluation` | Separate enclosure and CLI to evaluate accuracy, completeness, performance |
 
-`InputCore` не импортирует AppKit, Accessibility, Core Graphics и сетевые API. У приложения отсутствуют сетевые модули, интеграции аналитики и телеметрия.
+`InputCore` It does not import AppKit, Accessibility, Core Graphics or network APIs. The application lacks network modules, analytics integrations and telemetry.
 
-### 3.3. Предлагаемая структура репозитория
+### 3.3. Proposed repository structure
 
 ```text
 NikSwitcher/
@@ -167,27 +169,27 @@ NikSwitcher/
 └── THIRD_PARTY_NOTICES.md
 ```
 
-Это план организации исходного кода. Файлы проекта и инструменты разработки будут созданы на этапе реализации. Каталоги модулей следует вводить по мере появления соответствующего кода.
+It's a plan to organize the source code. Project files and development tools will be created during the implementation phase. Module directories should be entered as appropriate code becomes available.
 
-### 3.4. Модель выполнения и конкурентность
+### 3.4. Execution model and concurrency
 
-- UI и создание/закрытие системных окон — MainActor.
-- Event tap — выделенный последовательный run loop. Его callback выполняет только минимальные синхронные действия и передаёт данные координатору. Обычный ввод проходит сразу; классификация и исполнение не блокируют callback.
-- `InputCoordinator` владеет состоянием ввода на той же последовательной очереди. Смена контекста, новые события, ручные команды и подтверждения исправлений обрабатываются упорядоченно.
-- Загрузка ресурсов, подготовка модели и операции Accessibility, потенциально блокирующие callback, происходят вне event tap; результаты имеют идентификаторы контекста и ревизии для защиты от применения устаревшего решения.
-- Модели неизменяемы во время анализа. Обновлённая таблица правил или конфигурация подменяется целиком.
+- UI and the creation/closure of system windows – MainActor
+- Event tap is a dedicated sequential run loop. Its callback performs only minimal synchronous actions and transmits data to the coordinator. Normal input is instantaneous; classification and execution do not block callback.
+- `InputCoordinator` He has a state of input in the same consecutive queue. Context changes, new events, manual commands and correction confirmations are handled in an orderly manner.
+- Resource loading, model preparation and Accessibility operations potentially blocking callback occur outside of event tap; results have context and audit identifiers to protect against the application of an outdated solution.
+- Models are immutable during analysis. The updated rule table or configuration is replaced entirely.
 
-Отдельный системный hook должен возвращаться в пределах жёсткого бюджета времени. При превышении бюджета пропускается конкретное исправление. Если macOS отключает event tap по таймауту, состояние ввода очищается, программа сообщает об ошибке и выполняет ограниченную попытку восстановления. [Apple: CGEventTapEnable](https://developer.apple.com/documentation/coregraphics/cgevent/tapenable%28tap%3Aenable%3A%29).
+A separate system hook must return within a tight time budget. If the budget is exceeded, a specific correction is missed. If macOS disables event tap by timeout, the input state is cleared, the program reports an error and makes a limited recovery attempt. [Apple: CGEventTapEnable](https://developer.apple.com/documentation/coregraphics/cgevent/tapenable%28tap%3Aenable%3A%29).
 
-## 4. Системная интеграция macOS
+## 4. macOS System Integration
 
-### 4.1. Получение событий
+### 4.1. Receiving events
 
-Для обычного пользовательского процесса используется `CGEventTapCreate` / `CGEvent.tapCreate` на уровне `.cgSessionEventTap`, а не root-only HID tap. Для 0.1 сначала используется режим наблюдения, достаточный для распознавания жеста Double Shift, если PoC это подтверждает. Активный фильтр рассматривается только при установленной необходимости. Обычный ввод, включая пробел и Shift, проходит без ожидания и изменений.
+For the normal user process used `CGEventTapCreate` / `CGEvent.tapCreate` level `.cgSessionEventTap` Not root-only HID tap. For 0.1, a surveillance mode sufficient to recognize the Double Shift gesture is first used if the PoC confirms this. The active filter is considered only when necessary. Regular input, including space and Shift, is completed without waiting or changing.
 
-Наблюдаемые типы — `keyDown`, `keyUp`, `flagsChanged`, события клика для определения изменения области ввода, отключение event tap. События мыши нужны только для инвалидации контекста. Не хранится история кликов или координат за пределами текущей операции.
+Observable types: `keyDown`, `keyUp`, `flagsChanged`Click events to determine the change in the input area, disabling event tap. Mouse events are only needed to disable context. No click history or coordinates are stored outside the current operation.
 
-Нормализованное событие:
+Normalized event:
 
 ```swift
 struct KeyStroke: Sendable {
@@ -199,120 +201,120 @@ struct KeyStroke: Sendable {
 }
 ```
 
-Помимо этих значений адаптер извлекает наблюдаемую Unicode-строку события, идентификатор текущего источника и поколение контекста. Физические нажатия нужны лишь на протяжении текущего токена. Синтетические события приложения снабжаются уникальным для сессии техническим маркером и распознаются для предотвращения рекурсии. Маркер используется только локально для различения источника события. [Apple: Core Graphics event tap](https://developer.apple.com/documentation/coregraphics/cgevent/tapcreate%28tap%3Aplace%3Aoptions%3Aeventsofinterest%3Acallback%3Auserinfo%3A%29?language=objc).
+In addition to these values, the adapter extracts the observed Unicode event string, current source identifier, and context generation. Physical clicks are needed only during the current token. Synthetic app events are provided with a session-unique technical marker and are recognized to prevent recursion. The marker is only used locally to distinguish the source of an event. [Apple: Core Graphics event tap](https://developer.apple.com/documentation/coregraphics/cgevent/tapcreate%28tap%3Aplace%3Aoptions%3Aeventsofinterest%3Acallback%3Auserinfo%3A%29?language=objc).
 
-### 4.2. Разрешения и защищённый ввод
+### 4.2. Permits and protected input
 
-`PermissionService` проверяет Accessibility и доступ к наблюдению/отправке событий через механизмы выбранного SDK. Приложение запрашивает ровно те разрешения, которые используются. Первый запуск открывает необходимые разделы настроек и объясняет причину запроса.
+`PermissionService` Verifies Accessibility and access to observation/sending events through the mechanisms of the selected SDK. The application requests exactly the permissions that are used. The first run opens the necessary settings sections and explains the reason for the request.
 
-При отказе или отзыве доступа, заблокированном/защищённом вводе и потере наблюдаемости контекста сервис перестаёт формировать буфер и отправлять преобразования. В защищённых AX-полях операция запрещена. Открытые AX-атрибуты значения в таких полях не читаются. Дополнительная проверка состояния Secure Event Input должна пройти экспериментальную проверку с SDK; при недоступности события архитектура исходит из остановки обработки. Статус можно отобразить по доступным признакам без предположения о точной причине блокировки.
+When access is denied or revoked, blocked/protected input and context observability is lost, the service ceases to form a buffer and send conversions. In protected AX fields, the operation is prohibited. Open AX attributes are not readable in such fields. An additional state check of Secure Event Input must be experimentally verified with the SDK; if an event is unavailable, the architecture proceeds from a processing stop. Status can be displayed by available signs without assuming the exact reason for the blocking.
 
-Система не требует root-доступа, системного расширения или виртуальной клавиатуры.
+The system does not require root access, system extension or virtual keyboard.
 
-### 4.3. Источники ввода и перевод клавиш
+### 4.3. Sources of key input and translation
 
-Главное правило — раскладка определяется системным идентификатором источника ввода macOS, а язык является меткой модели. `LayoutService` получает активный источник, список выбранных пользователем источников и их Unicode keyboard-layout data. Для переключения используется `TISSelectInputSource`; результат проверяется чтением фактического выбранного источника и уведомлениями об изменении.
+The main rule is that the layout is determined by the system identifier of the source of macOS input, and the language is the model label. `LayoutService` receives an active source, a list of user-selected sources and their Unicode keyboard-layout data. Used for switching `TISSelectInputSource`The result is verified by reading the actual source selected and notifications of change.
 
-`KeyboardTranslator` использует `UCKeyTranslate` для преобразования физических кодов с Shift, Caps Lock, Option и типом клавиатуры. Для каждой кандидатной раскладки ведётся собственное состояние dead keys. Unicode приводится к NFC для анализа, но текст, предназначенный к вставке, сохраняет корректное написание и регистр.
+`KeyboardTranslator` exploit `UCKeyTranslate` To convert physical codes from Shift, Caps Lock, Option and keyboard type. Each candidate layout has its own state of dead keys. Unicode is brought to the NFC for analysis, but the text intended for insertion retains correct spelling and register.
 
-Входное событие должно соответствовать тому, что фактически попало в поле. Если реконструкция исходной раскладки и наблюдаемая Unicode-строка несовместимы, автоматическая замена не выполняется. Это важно для составного ввода, системных замен и особых редакторов. Свойства источников без доступного Unicode layout data, IME и произвольно меняемые раскладки в 1.0 не обрабатываются автоматически.
+The entry event must match what actually hit the field. If the reconstruction of the original layout and the observed Unicode string are incompatible, an automatic replacement is not performed. This is important for composite input, system substitutions and special editors. Properties of sources without available Unicode layout data, IME and randomly changing layouts in 1.0 are not automatically processed.
 
-`UCKeyTranslate` документирован Apple как механизм отображения virtual keycode + модификаторов в Unicode с состоянием dead key. [Справочник Apple](https://developer.apple.com/documentation/coreservices/1390584-uckeytranslate).
+`UCKeyTranslate` It is documented by Apple as a mechanism for displaying virtual keycode + modifiers in Unicode with a dead key state. [Apple's Handbook](https://developer.apple.com/documentation/coreservices/1390584-uckeytranslate).
 
-### 4.4. Определение контекста
+### 4.4. Context definition
 
-`ContextMonitor` хранит идентификатор приложения, активного окна и сфокусированного элемента там, где он доступен. Для исключений применяется bundle identifier. При отсутствии устойчивого идентификатора поля допускается только обработка в заранее проверенных типах редакторов с известным контекстом.
+`ContextMonitor` Stores the identifier of the application, active window and focused item where it is available. Bundle identifier is used for exceptions. In the absence of a stable field identifier, only processing in pre-verified types of editors with known context is allowed.
 
-Поколение контекста увеличивается при смене приложения/окна/поля, клике, перемещении курсора, ручной смене источника, вставке текста, смене выделения, появлении защищённого режима или потере доступа. Запоздалое решение с прежним поколением отбрасывается.
+Context generation increases when an application/window/field changes, clicks, cursor moves, manual source changes, text insertion, selection changes, protected mode appears, or loss of access. A belated decision with the previous generation is discarded.
 
-AX-адаптер получает только необходимые атрибуты и ограниченный по размеру диапазон текста текущего токена, если редактор поддерживает такие операции. Автоматический сбор содержимого открытых документов не используется. [AXUIElementCopyAttributeValue](https://developer.apple.com/documentation/applicationservices/1462085-axuielementcopyattributevalue).
+The AX adapter receives only the necessary attributes and a limited text range of the current token, if the editor supports such operations. Automatic collection of the contents of open documents is not used. [AXUIElementCopyAttributeValue](https://developer.apple.com/documentation/applicationservices/1462085-axuielementcopyattributevalue).
 
-## 5. Алгоритм распознавания EN, RU, UK, CS
+## 5. Recognition algorithm EN, RU, UK, CS
 
-### 5.1. Постановка задачи
+### 5.1. Setting the task
 
-Для каждого слова необходимо определить не только язык, но и намерение пользователя переключиться на конкретный источник. Возможны случаи, когда корректное слово одного языка вводится в другом источнике с совпадающими символами. Автоматика не должна трактовать различие определённого языка и активного источника как ошибку автоматически.
+For each word, it is necessary to determine not only the language, but also the intention of the user to switch to a specific source. There are cases when the correct word of one language is entered in another source with matching characters. Automatics should not treat the difference between a particular language and an active source as an error automatically.
 
-Пусть `K` — последовательность физических клавиш, `s0` — исходная раскладка, `S` — настроенные источники. Для каждого `s ∈ S` выполняется реконструкция `text(s, K)`. Затем оценивается необходимость замены исходного текста `text(s0, K)`.
+Let's go `K` a sequence of physical keys, `s0` - the initial layout, `S` - configured sources. For everyone `s ∈ S` reconstruction is being carried out `text(s, K)`. The need to replace the source text is then assessed `text(s0, K)`.
 
-| Исходная раскладка | Возможные целевые |
+| Reference layout | Possible targets |
 |---|---|
 | EN | RU, UK, CS |
 | RU | EN, UK, CS |
 | UK | EN, RU, CS |
 | CS | EN, RU, UK |
 
-Все 12 комбинаций строятся одним универсальным алгоритмом. Нет необходимости создавать 12 отдельных словарей соответствий или попарные классификаторы. Варианты CZ QWERTY/QWERTZ и русской клавиатуры различаются системным ID источника; в обозначениях языка используется CS (`cs` в модели).
+All 12 combinations are built by one universal algorithm. There is no need to create 12 separate matching dictionaries or pairwise classifiers. The CZ QWERTY/QWERTZ and the Russian keyboard differ in the system ID of the source; the language designations use CS (CS)`cs` in the model.
 
-### 5.2. Конвейер
+### 5.2. conveyor
 
 ```mermaid
 flowchart TD
-  A[Текущий токен, физические клавиши] --> B{Контекст и автоматика разрешают?}
-  B -- Нет --> X[Сохранить текущий ввод]
-  B -- Да --> C[Исходная строка + реконструкция в остальных источниках]
-  C --> D[Unicode NFC, проверка модификаторов, алфавита и границ]
-  D --> E[Словарная частота EN RU UK CS]
-  D --> F[Символьные n-граммы]
-  D --> G[Исключения и структурные признаки]
-  E --> H[Скоринг гипотез]
+  A[Current token and physical keys] --> B{Context valid and correction enabled?}
+  B -- No --> X[Keep original input]
+  B -- Yes --> C[Original and alternate layout candidates]
+  C --> D[Unicode NFC, check modifiers, alphabet and boundaries]
+  D --> E[Word frequency EN RU UK CS]
+  D --> F[Character n-grams]
+  D --> G[Exceptions and structural features]
+  E --> H[Score candidates]
   F --> H
   G --> H
-  H --> I{Лучший вариант достаточно уверен и уникален?}
-  I -- Нет --> X
-  I -- Да --> J{Текст или системный источник требуют изменения?}
-  J -- Нет --> X
-  J -- Да --> K[План исправления]
-  K --> L[Проверка актуальности и применение]
+  H --> I{Clear winner above threshold?}
+  I -- No --> X
+  I -- Yes --> J{Change text or input source?}
+  J -- No --> X
+  J -- Yes --> K[Plan correction]
+  K --> L[Revalidate and apply]
 ```
 
-### 5.3. Токенизация
+### 5.3. Tokenization
 
-Буфер хранит максимум 64 физические клавиши и два недавних токена текущего поля в рамках одной сессии ввода. Лимиты являются стартовыми параметрами и могут быть уменьшены после тестирования. Каждый токен хранит последовательность нажатий, видимый текст, исходный источник, состояние границ, ID контекста и ревизию.
+The buffer stores a maximum of 64 physical keys and two recent tokens of the current field in one entry session. Limits are the starting parameters and can be reduced after testing. Each token stores a sequence of taps, visible text, source, state of borders, context ID and revision.
 
-Слово состоит из букв, допустимых внутренних апострофов и дефисов. Чешские диакритические знаки и украинские варианты апострофа учитываются как часть языковой формы. Цифры, URL, e-mail, пути, идентификаторы кода и длинные непробельные последовательности обрабатываются консервативно, без автоматической замены. Короткие слова длиной 1–2 буквы пропускаются. Для первого релиза границей принятия решения являются пробел и проверенные знаки окончания слова.
+The word consists of letters, permissible internal apostrophes and hyphens. Czech diacritics and Ukrainian variants of the apostrophe are counted as part of the language form. Numbers, URLs, e-mails, paths, code identifiers, and long inaccessible sequences are handled conservatively, without automatic replacement. Short words of 1-2 letters are omitted. For the first release, the boundary of decision-making is the space and verified word ending signs.
 
-Важный случай: знак в исходном источнике может быть буквой в кандидате, например чешские буквы на цифровом ряду или украинские символы. Токенизатор учитывает не только видимый символ, но и класс физической клавиши во всех настроенных источниках. Полностью цифровое значение сохраняется. Смешанные варианты, требующие сложной неоднозначной границы, сначала завершают токен только по пробелу и проверенному разделителю. Позже они покрываются отдельными сценариями; при сомнении слово остаётся без исправления.
+Important case: the sign in the source can be a letter in the candidate, for example, Czech letters on the digital series or Ukrainian characters. The tokenizer takes into account not only the visible symbol, but also the class of the physical key in all configured sources. Fully digital value is retained. Mixed options that require a complex ambiguous boundary first complete the token only by space and a verified separator. Later, they are covered with separate scenarios; in case of doubt, the word remains uncorrected.
 
-Backspace корректирует буфер только в том случае, если ожидаемое удаление наблюдаемого символа известно. Сложное удаление, автоповтор с расхождением, paste, undo редактора, курсорная навигация, выделение и неизвестный composed-ввод инвалидируют буфер. Неполные dead-key-последовательности не становятся целями исправления.
+Backspace corrects the buffer only if the expected deletion of the observed character is known. Complex deletion, autorepeat with divergence, paste, undo editor, cursor navigation, highlighting and unknown composed-input disable the buffer. Incomplete dead-key sequences do not become correction targets.
 
-### 5.4. Генератор кандидатов
+### 5.4. Candidate generator
 
-Для каждой настроенной раскладки:
+For each customized layout:
 
-1. Получить её точный системный Unicode layout.
-2. Воспроизвести `K` в исходном порядке, сохраняя состояние dead keys отдельно для каждого кандидата.
-3. Проверить завершённость композиции. Пропустить неподдержанный или неполный результат.
-4. Выделить преобразуемый токен и сохранить естественный регистр.
-5. Сформировать `Candidate(text, language, sourceID, features)`.
+1. Get its exact system Unicode layout.
+2. Reproduce `K` In the initial order, keeping the dead keys state separate for each candidate.
+3. Check the completeness of the composition. Miss an unsupported or incomplete result.
+4. Set aside a convertible token and preserve the natural ledger.
+5. Form `Candidate(text, language, sourceID, features)`.
 
-При одинаковом тексте, например `test`, введённом на английской или чешской раскладке, гипотезы объединяются по тексту. Если исходный источник выдаёт тот же корректный результат, автоматика сохраняет его — индикатор языка не становится поводом для смены клавиатуры. Если два альтернативных источника дают одинаковый альтернативный текст, но их невозможно уверенно различить, приложение также воздерживается от автоматического выбора источника. Ручная команда показывает доступные варианты.
+with the same text, for example `test` Introduced in English or Czech layout, the hypotheses are combined by text. If the source gives the same correct result, the automation saves it - the language indicator does not become a reason to change the keyboard. If two alternative sources produce the same alt text but cannot be reliably distinguished, the application also refrains from automatically selecting the source. The manual command shows the available options.
 
-### 5.5. Языковые данные
+### 5.5. Language data
 
-Начальный набор — четыре частотных словаря и четыре модели символьных n-грамм (n от 2 до 4, с возможностью backoff до униграмм). Частотный словарь содержит нормализованное слово и приблизительную вероятность/Zipf-частоту. Для языков с богатым словоизменением словарную оценку дополняют n-граммы. Базовые орфографические правила используются умеренно, поскольку заимствования, имена и смешанный текст допустимы.
+The initial set is four frequency dictionaries and four models of symbolic n-grams (n from 2 to 4, with the possibility of backoff to unigrams). The Frequency Dictionary contains a normalized word and an approximate probability/Zipf frequency. For languages with rich word change, vocabulary is supplemented by n-grams. Basic spelling rules are used in moderation because borrowings, names and mixed text are permissible.
 
-Рекомендуемый источник для первого эксперимента — `wordfreq`: проект поддерживает английский, русский, украинский и чешский, предоставляет частотные данные и экспортируемые списки слов. Его код имеет Apache-2.0, а данные имеют отдельные условия, включающие CC BY-SA 4.0 согласно NOTICE. Исходные данные отражают употребление примерно до 2021 г.; их актуальность необходимо оценить. Сборка моделей должна фиксировать конкретную версию, источник, лицензии и атрибуцию каждого ресурса. [wordfreq README](https://github.com/rspeer/wordfreq/blob/master/README.md), [история поддержки языков](https://github.com/rspeer/wordfreq/blob/master/CHANGELOG.md), [условия данных](https://github.com/rspeer/wordfreq/blob/master/NOTICE.md).
+Recommended source for the first experiment `wordfreq` The project supports English, Russian, Ukrainian and Czech, provides frequency data and exported word lists. Its code is Apache-2.0, and the data has separate conditions including CC BY-SA 4.0 according to NOTICE. The baseline data reflect usage up to about 2021 and their relevance needs to be assessed. Model build should record the specific version, source, license and attribution of each resource. [wordfreq README](https://github.com/rspeer/wordfreq/blob/master/README.md), [language-support](https://github.com/rspeer/wordfreq/blob/master/CHANGELOG.md), [terms](https://github.com/rspeer/wordfreq/blob/master/NOTICE.md).
 
-Предлагается использовать Python только при подготовке ресурсов. На раннем PoC формируется до 100 000 слов на язык, если источник предоставляет такой объём; точное число и размер модели подбираются по качеству, скорости и лицензии. N-граммы рассчитываются из этих слов с частотными весами и границами слова. Для дополнительных форм слов можно рассмотреть Hunspell-словари, но их включение требует отдельной проверки лицензии и качества для каждого языка. [LibreOffice dictionaries](https://github.com/LibreOffice/dictionaries).
+It is recommended to use Python only in the preparation of resources. Early PoCs generate up to 100,000 words per language, if the source provides that amount; the exact number and size of the model are selected according to quality, speed and license. N-grams are calculated from these words with frequency weights and word boundaries. Hunspell dictionaries can be considered for additional word forms, but their inclusion requires a separate license and quality check for each language. [LibreOffice dictionaries](https://github.com/LibreOffice/dictionaries).
 
-На этапе 0.2 рабочие данные — UTF-8/JSON или простой TSV, загружаемый в обычные словари Swift. Манифест отражает версии данных, формат, язык и атрибуцию. Python-сборщик создаётся по мере необходимости и только для воспроизводимой подготовки моделей. Бинарный mmap-индекс и отдельная проверка SHA-256 ресурсов внутри подписанного приложения внедряются только при доказанной необходимости. Для производных ресурсов `wordfreq` исходные условия необходимо проверить и соблюдать, в том числе атрибуцию Robyn Speer и применимые требования CC BY-SA 4.0; код приложения лицензируется отдельно. [wordfreq NOTICE](https://github.com/rspeer/wordfreq/blob/master/NOTICE.md).
+In step 0.2, the working data is UTF-8/JSON or a simple TSV loaded into regular Swift dictionaries. The manifesto reflects data versions, format, language and attribution. The Python builder is created as needed and only for reproducible model preparation. Binary mmap index and separate verification of SHA-256 resources within the signed application are implemented only when proven necessary. For derivative resources `wordfreq` baseline conditions must be verified and adhered to, including the Robyn Speer attribution and applicable CC BY-SA 4.0 requirements; the application code is licensed separately. [wordfreq NOTICE](https://github.com/rspeer/wordfreq/blob/master/NOTICE.md).
 
-### 5.6. Символьная модель
+### 5.6. Symbolic model
 
-Для каждого языка `l` вычисляются частотные оценки последовательностей букв с учётом границ `^` и `$`. Вероятность n-граммы рассчитывается условно по предшествующим символам. При неизвестной последовательности используется сглаживание или переход к меньшему n. Оценка слова нормализуется по числу символов, что уменьшает перекос при сравнении разных длин.
+For every language `l` Frequency estimates of letter sequences are calculated taking into account boundaries `^` and `$`. The probability of the n-gram is calculated conditionally from the preceding symbols. In unknown sequence, smoothing or transition to less n is used. The estimation of the word is normalized by the number of characters, which reduces the distortion when comparing different lengths.
 
-Упрощённая форма:
+Simplified form:
 
 ```text
 N_l(w) = (1 / length(w)) × Σ log P_l(char_i | previous characters)
 ```
 
-Далее `N_l` переводится в сопоставимый диапазон по статистике калибровочного набора соответствующего языка. Это существенно для сравнения русского, украинского и чешского, у которых различаются алфавиты, доступный объём словарей и морфология. Показатель n-грамм сам по себе не доказывает существование слова.
+Next `N_l` is translated into a comparable range according to the statistics of the calibration set of the corresponding language. This is essential for comparing Russian, Ukrainian and Czech, which have different alphabets, available dictionaries and morphology. An n-gram does not prove the existence of a word.
 
-### 5.7. Комбинированная оценка
+### 5.7. Combined evaluation
 
-Рабочая гипотеза для первого классификатора:
+The working hypothesis for the first classifier:
 
 ```text
 Score(w, l, s) =
@@ -324,67 +326,67 @@ Score(w, l, s) =
   - f × SwitchingCost(s, s0)
 ```
 
-| Компонент | Смысл |
+| Component | Meaning |
 |---|---|
-| `LexicalFrequency` | Частота найденного слова. Для неизвестного слова используется согласованное нижнее значение. |
-| `NormalizedNGramLikelihood` | Насколько сочетания букв характерны для языка. |
-| `ScriptCompatibility` | Совместимость с письменностью и характерными буквами; умеренная оценка, учитывающая иностранные имена. |
-| `ContextPrior` | Слабое предпочтение языку двух последних уверенно распознанных токенов того же поля. |
-| `StructuralPenalty` | Признаки машинной строки, смешанных алфавитов, неуместной пунктуации. |
-| `SwitchingCost` | Небольшое преимущество сохранения текущего источника при близких оценках. |
+| `LexicalFrequency` | Frequency of the word found. For an unknown word, the agreed lower value is used. |
+| `NormalizedNGramLikelihood` | How much combinations of letters are characteristic of the language. |
+| `ScriptCompatibility` | Compatibility with writing and character letters; moderate assessment, taking into account foreign names. |
+| `ContextPrior` | Weak preference for the language of the last two confidently recognized tokens of the same field. |
+| `StructuralPenalty` | Signs of machine string, mixed alphabets, inappropriate punctuation. |
+| `SwitchingCost` | A small advantage of keeping the current source at close estimates. |
 
-Для 0.2 начальные признаки нормализуются простым фиксированным преобразованием, веса и пороги задаются вручную и подбираются на отдельном наборе. Сначала проверяются словарное совпадение и частотные оценки, затем при необходимости подключаются n-граммы. Логистическая регрессия рассматривается только после сравнения качества простых правил. Кандидат в каждой группе оценивается относительно фактически реконструированного текста.
+For 0.2, the initial signs are normalized by a simple fixed conversion, weights and thresholds are set manually and selected on a separate set. First, vocabulary matching and frequency scores are checked, then n-grams are connected if necessary. Logistic regression is considered only after comparing the quality of simple rules. The candidate in each group is evaluated against the actually reconstructed text.
 
-Важно оценить правдоподобие исходного текста не только в языке текущего источника, но во всех четырёх языках. Это позволяет сохранить английское слово, введённое чешским источником, если видимый результат уже корректен. Для целевого варианта требуется высокая совместимость именно с языком его источника. Межъязыковые слова с одинаковым текстом дают основание для воздержания в ситуации, когда выбор источника неоднозначен.
+It is important to assess the credibility of the source text not only in the language of the current source, but in all four languages. This allows you to save the English word entered by a Czech source, if the visible result is already correct. The target version requires high compatibility with the language of its source. Interlingual words with the same text give grounds for abstinence in a situation where the choice of source is ambiguous.
 
-### 5.8. Политика принятия решения
+### 5.8. Decision-making policy
 
-Входная группа — один исходный вариант и 0–3 альтернативы. После проверки исключений:
+The input group is one initial variant and 0-3 alternatives. After checking for exceptions:
 
-- `baseline` — максимальная языковая оценка исходного текста; при точном пользовательском исключении решение сразу равно `keep`.
-- `best` — лучшая валидная альтернативная гипотеза.
-- `runnerUp` — следующая альтернативная гипотеза с другим целевым источником/текстом.
+- `baseline` Maximum language evaluation of the source text; with an exact user exclusion, the solution is immediately equal `keep`.
+- `best` The best valid alternative hypothesis.
+- `runnerUp` The following alternative hypothesis with a different target source/text.
 - `marginOriginal = best.score - baseline`.
 - `marginAlternative = best.score - runnerUp.score`.
 
-Автоматическая конвертация разрешается, если абсолютная уверенность в лучшем кандидате достаточна, `marginOriginal` и `marginAlternative` превосходят пороги, нет конфликта с правилами, а исполнитель может безопасно применить изменение. При отсутствии `runnerUp` проверка отрыва альтернатив применяется только к существующим конкурентам. Если два источника имеют одинаковый текст и равнозначные оценки, выбор откладывается.
+Automatic conversion is allowed if absolute confidence in the best candidate is sufficient `marginOriginal` and `marginAlternative` There is no conflict with the rules, and the executor can safely apply the change. In the absence of `runnerUp` The alternatives separation test applies only to existing competitors. If two sources have the same text and equal ratings, the choice is postponed.
 
-Начальные гиперпараметры для экспериментов:
+Initial hyperparameters for experiments:
 
-| Параметр | Стартовая политика |
+| Parameter | Start-up policy |
 |---|---|
-| Минимальная длина автоматического слова | 3 буквы |
-| Слова 3–4 букв | Только высокочастотный/словарный кандидат с повышенным порогом и большим отрывом |
-| Слова от 5 букв | Словарь плюс n-граммы; неизвестный кандидат требует значительно более сильного языкового основания |
-| Слабый контекст | Не должен самостоятельно инициировать смену источника |
-| RU ↔ UK и EN ↔ CS | Усиленный порог относительно межалфавитных направлений |
-| До конца слова | В стабильной первоначальной реализации отключено; эксперимент позднего этапа |
-| Защита после ручной отмены | До следующей корректной границы или смены поля |
+| Minimum length of automatic word | 3 letters |
+| Words 3-4 letters | Only a high-frequency/dictionary candidate with an elevated threshold and a large margin |
+| Words from 5 letters | Dictionary plus n-grams; unknown candidate requires significantly stronger language base |
+| Weak context | Do not initiate a change of source by yourself |
+| RU UK and EN  ⁇  CS | Increased threshold relative to interalphabetic directions |
+| End of word | In stable initial implementation disabled; late stage experiment |
+| Protection after manual undo | Up to the next correct boundary or field change |
 
-Начальные пороги относятся к фиксированному скору и подбираются на тестовом корпусе. Вероятностный классификатор может быть исследован позднее, если простой скоринг недостаточен.
+The initial thresholds are fixed speed and are selected on the test case. A probabilistic classifier can be investigated later if simple scoring is insufficient.
 
-### 5.9. Сложные случаи четырёх языков
+### 5.9. Complicated Cases of the Four Languages
 
-| Группа | Пример | Обработка |
+| Group | Example | Processing |
 |---|---|---|
-| EN ↔ RU | `ghbdtn` → `привет` в стандартной паре | Сильный словарный и символьный сигнал. |
-| EN ↔ UK | `ghbdsn` → `привіт` для соответствующего украинского источника | Сравнить RU и UK кандидаты, характерная `і` усиливает гипотезу UK. |
-| RU ↔ UK | `мова`, `мама`, `так` | Ряд слов совпадает; при равной оценке сохранить исходное состояние. |
-| RU ↔ UK | `ї`, `є`, `і`, `ґ` либо `ы`, `э`, `ъ`, `ё` | Признаки языка при допустимой форме и фактическом отображении клавиш. |
-| EN ↔ CS | `test` | Общий латинский текст. Сам по себе не требует переключения. |
-| EN ↔ CS | Чешские `č`, `ř`, `ě`, `ů` | Сильное свидетельство CS, если кандидат образует правдоподобное слово. |
-| CS QWERTY ↔ QWERTZ | Различные физические Y/Z | Использовать реальный системный источник, проверять таблицы. |
-| CS составной ввод | Dead key + буква | Поддержка состояния композиции; не исправлять незавершённое вводимое слово. |
-| Код и URL | `user_id`, ссылки, пути, смешанные токены | Пропустить автоматическую замену. |
-| Названия и аббревиатуры | `API`, `ČVUT` | Повышенный порог, исключение либо ручное исправление. |
-| Смена языка посередине фразы | `Ahoj, как дела?` | Каждый следующий токен оценивается самостоятельно, контекст — слабый сигнал. |
+| EN ↔ RU | `ghbdtn` → `привет` standard-paired | Strong vocabulary and symbol signal. |
+| EN ↔ UK | `ghbdsn` → `привіт` for the relevant Ukrainian source | Comparison of RU and UK candidates, characteristic `і` reinforces the UK hypothesis. |
+| RU ↔ UK | `мова`, `мама`, `так` | The number of words coincides; with an equal assessment, maintain the initial state. |
+| RU ↔ UK | `ї`, `є`, `і`, `ґ` either `ы`, `э`, `ъ`, `ё` | Signs of the language with an acceptable form and the actual display of keys. |
+| EN ↔ CS | `test` | General Latin text. It doesn't require a switch by itself. |
+| EN ↔ CS | Czech `č`, `ř`, `ě`, `ů` | Strong CS evidence if the candidate forms a plausible word. |
+| CS QWERTY ↔ QWERTZ | Different physical Y/Z | Use a real system source, check the tables. |
+| CS composite input | Dead key + letter | Support the composition state; do not correct the incomplete input word. |
+| Code and URL | `user_id`, links, paths, mixed tokens | Miss the automatic replacement. |
+| Names and abbreviations | `API`, `ČVUT` | Increased threshold, exclusion or manual correction. |
+| Changing the language in the middle of a phrase | `Ahoj, как дела?` | Each token is valued independently, the context is a weak signal. |
 
-Примеры соответствий зависят от выбранного варианта клавиатуры. При реализации они подтверждаются интеграционными golden fixtures, полученными из системного преобразователя. Они не являются результатами проведённого теста на оригинальных продуктах.
+Examples of correspondences depend on the selected version of the keyboard. When implemented, they are confirmed by integration golden fixtures obtained from the system converter. They are not the results of a test on original products.
 
-### 5.10. Псевдокод решения
+### 5.10. The pseudo-decision
 
 ```text
-onObservedKey(event):  // координатор, вне callback event tap
+onObservedKey(event):  // coordinator outside the event tap callback
     if event.isSyntheticOrigin: return passThrough
     context = currentContext()
     if !context.allowsInputProcessing: resetBuffer(); return passThrough
@@ -405,15 +407,15 @@ onObservedKey(event):  // координатор, вне callback event tap
     return passThrough
 ```
 
-При будущем распознавании внутри слова можно переиспользовать вычисленные оценки, не меняя основную модель. Внутрисловное вмешательство будет включаться только после проверки, поскольку требует отличать префиксы, корректные для нескольких языков, от окончательных слов.
+In future recognition within a word, it is possible to reuse the calculated estimates without changing the basic model. Intraversal intervention will be included only after verification, since it requires distinguishing prefixes correct for several languages from final words.
 
-## 6. Механизм корректного изменения текста
+## 6. Mechanism for correct text modification
 
-### 6.1. Проблема
+### 6.1. Problem
 
-Так как NikSwitcher работает между пользователем и внешним приложением, физическое выполнение операции может прерваться сменой окна, системным ограничением, быстрым следующим вводом или особенностью редактора. Простая последовательность «удалить N символов → вставить» без проверки контекста может повредить чужой текст.
+Since NikSwitcher works between the user and the external application, the physical execution of the operation can be interrupted by a window change, system restriction, fast next input or feature of the editor. A simple sequence of “remove N characters → paste” without checking the context can damage someone else’s text.
 
-### 6.2. Транзакция исправления
+### 6.2. Transaction of correction
 
 ```text
 CorrectionPlan
@@ -425,205 +427,205 @@ CorrectionPlan
   mode: auto | manual | undo
 ```
 
-Перед выполнением проверяются разрешения, актуальность поколений, исходная раскладка, фокус и подтверждённое положение курсора. Для 0.1 ручная конвертация запускается после ввода слова пользователем; граница слова, если она уже набрана, учитывается отдельно.
+Before execution, permissions, generational relevance, initial layout, focus and confirmed cursor position are checked. For 0.1, the manual conversion is started after the user enters a word; the word boundary, if it is already typed, is counted separately.
 
-Основной исполнитель для проверки — синтетические Backspace с последующим Unicode-вводом через Core Graphics. AX используется для проверки активного поля, диапазона, защищённого ввода и результата там, где редактор предоставляет достоверные данные. Для простой ручной замены в 0.1 известны точный токен и позиция курсора. Проверяются пробел, регистр, длина, фокус, автодополнение и отсутствие новых событий. В адресных строках и других полях с непредсказуемым Backspace автоматические операции допускаются только после отдельного теста. AX-замена диапазона остаётся альтернативной стратегией для проверенных типов полей, когда эмуляция клавиш не подходит. Операции через clipboard не входят в базовый подход.
+The main performer for verification is synthetic Backspace, followed by Unicode input via Core Graphics. AX is used to check the active field, range, protected input and result where the editor provides reliable data. For a simple manual replacement in 0.1, the exact token and cursor position are known. The space, case, length, focus, auto-complement and the absence of new events are checked. In address bars and other fields with unpredictable Backspace, automatic operations are allowed only after a separate test. AX range replacement remains an alternative strategy for proven field types when key emulation does not work. Clipboard operations are not part of the basic approach.
 
-На этапе 0.2 исходный разделитель должен пройти штатно в редактор. Далее план исправления удаляет подтверждённый токен вместе с уже доставленным разделителем и вставляет исправление с тем же разделителем. Исполнение запускается только при доказанной актуальности и ожидаемом порядке событий. При поступлении следующего пользовательского события до допустимой замены решение отбрасывается. Callback event tap не ждёт 30 мс и не поглощает пробел ради последующей доставки. Любая более сложная буферизация рассматривается отдельно по результатам PoC.
+In step 0.2, the original separator must pass normally into the editor. Next, the fix plan removes the confirmed token along with the already delivered separator and inserts the fix with the same separator. Execution is started only in case of proven relevance and the expected order of events. When the next user event arrives before a valid replacement, the decision is discarded. Callback event tap does not wait 30ms and does not absorb space for the sake of subsequent delivery. Any more complex buffering is considered separately based on the PoC results.
 
-После замены исполнитель проверяет результат доступным надёжным способом и переключает выбранный системный источник. При частичном отказе обратная операция допустима только при актуальном контексте и подтверждённом тексте. Если состояние неизвестно, прекращаются синтетические события и пользователь информируется об ошибке. Утилита не предполагает универсальной атомарности внешних редакторов.
+After replacement, the executor checks the result in an accessible reliable way and switches the selected system source. In case of partial failure, the reverse operation is permissible only in the current context and confirmed text. If the condition is unknown, the synthetic events stop and the user is informed of the error. The utility does not imply universal atomicity of external editors.
 
-### 6.3. Прототипирование исполнения
+### 6.3. Prototyping of execution
 
-Первый прототип 0.1 проверяет ручное преобразование `ghbdtn` → `привет` и обратное направление по Double Shift без модели. Обязательные среды — TextEdit, Chrome (input и textarea), Google Docs и Telegram. Для каждого фиксируются поддерживаемая стратегия, результат замены, курсор, пробел, отмена, поведение при быстром вводе и смене фокуса. Отдельно проверяются поле с автодополнением, защищённый ввод и отказ разрешений. [План прототипа 0.1](PROTOTYPE_0.1.md).
+First prototype 0.1 checks manual conversion `ghbdtn` → `привет` and reverse direction on Double Shift without model. Mandatory environments are TextEdit, Chrome (input and textarea), Google Docs and Telegram. For each, the supported strategy, replacement result, cursor, space, undo, behavior during rapid input and change of focus are recorded. Separately checked the field with auto-addition, protected entry and refusal of permissions. [Prototype plan 0.1](PROTOTYPE_0.1.md).
 
-На этапе 0.2 сравнивается время исполнения после естественного прохождения границы. Необходимы доказательство порядка событий и безопасный отказ при смене контекста. В callback отсутствуют блокирующие AX-вызовы, ожидание таймеров, ввода-вывода или ответа другой очереди.
+In step 0.2, the execution time after natural boundary passage is compared. Proof of the order of events and safe failure when changing context are required. In callback there are no blocking AX calls, waiting for timers, input-output or response of another queue.
 
-### 6.4. Отмена
+### 6.4. Undo
 
-`UndoRecord` содержит только одну успешно завершённую операцию, текст до и после, контекст, источники и подтверждённый диапазон. Ручная команда проверяет, что запись относится к текущему редактированию. После отмены применяется временное исключение, предотвращающее новый цикл. При переходе на другой текст или в другое поле запись удаляется. Если пользователь начал печатать дополнительный текст, возможность отмены сохраняется только пока можно достоверно обратиться к первоначальному диапазону. Для первой реализации безопасное ограничение — отмена сразу после исправления с известным разделителем.
+`UndoRecord` It contains only one successfully completed operation, before and after text, context, sources, and confirmed range. The manual team checks that the recording relates to the current editing. After undo, a temporary exemption is applied to prevent a new cycle. When you move to another text or to another field, the record is deleted. If the user has started typing additional text, the possibility of undo is retained only as long as it is possible to reliably refer to the original range. For the first implementation, a safe limitation is canceling immediately after correction with a known separator.
 
-## 7. Горячие клавиши и управление состоянием
+## 7. Shortcuts and condition management
 
-### 7.1. Жесты Shift
+### 7.1. Shift gestures
 
-Распознаватель работает независимо от языкового классификатора. Он различает `idle`, `shiftDown`, `waitingSecondTap`, `secondShiftDown` и `cancelledGesture`. Нажатие других клавиш с Shift, удержание сверх таймаута, автоповтор, смена фокуса или системное сочетание инвалидируют кандидат жеста. События модификатора для обычного ввода проходят в систему.
+It works independently of the language classifier. He distinguishes `idle`, `shiftDown`, `waitingSecondTap`, `secondShiftDown` and `cancelledGesture`. Pressing other keys with Shift, holding over timeout, auto-repeat, changing focus or system combination invalidate the candidate gesture. Modifier events for normal input go into the system.
 
-Предварительное окно двойного нажатия — 250 мс после отпускания первого Shift. Если в пределах окна распознано второе самостоятельное нажатие, выполняется ручная конвертация или отмена. Истечение окна просто сбрасывает временное состояние распознавателя. Одиночный Shift всегда передаётся в систему без задержки и не меняет источник. Другие клавиши и стандартные сочетания также не задерживаются. Один жест может выполнить только одну операцию. Для 1.0 предусматривается переназначение сочетания исправления/отмены.
+The pre-window is 250 ms after the release of the first Shift. If a second self-pressing is recognized within the window, a manual conversion or undo is performed. Exhaustion of the window simply resets the temporary state of the recognizer. A single Shift is always transmitted to the system without delay and does not change the source. Other keys and standard combinations are also not delayed. A single gesture can only perform one operation. For 1.0, a reassignment of the correction/undo combination is provided.
 
-### 7.2. Состояние приложения
+### 7.2. Status of the application
 
-| Состояние | Автоматика | Ручная конвертация |
+| Status | Automation | Manual conversion |
 |---|---|---|
-| `starting` | Нет | Нет |
-| `ready` | Да | Да |
-| `pausedByUser` | Нет | Да в разрешённом поле |
-| `excludedApp` | Нет | Нет обработки текста |
-| `unsupportedLayout` | Нет | Нет обработки текста |
-| `permissionMissing` | Нет | Нет обработки текста |
-| `secureInput` | Нет | Нет обработки текста |
-| `applyingCorrection` | Временно подавлена | Следующая команда после завершения |
-| `degraded` | Нет в недоступном контексте | Только проверенные безопасные команды |
+| `starting` | No | No |
+| `ready` | Yes | Yes |
+| `pausedByUser` | No | Yes, in a permitted field |
+| `excludedApp` | No | No processing of text |
+| `unsupportedLayout` | No | No processing of text |
+| `permissionMissing` | No | No processing of text |
+| `secureInput` | No | No processing of text |
+| `applyingCorrection` | Temporarily depressed | Next team after completion |
+| `degraded` | No in an inaccessible context | Only verified safe teams |
 
-Компоненты получают состояние из единого источника, включая индикатор и меню. Глобальная пауза сохраняется при смене приложения. Статус системного источника может наблюдаться и отображаться отдельно от буфера слова, если необходимое API доступно.
+Components receive state from a single source, including an indicator and menu. The global pause is maintained when the application is changed. The status of the system source can be observed and displayed separately from the word buffer if the required API is available.
 
-### 7.3. Ручной выбор при четырёх источниках
+### 7.3. Manual selection from four sources
 
-Если ручное исправление имеет однозначного кандидата, он применяется сразу. При нескольких кандидатах выводится компактный неактивирующий `NSPanel` с языком и строкой-кандидатом, где пользователь может нажать 1–3 или Esc. Панель не должна активировать другое текстовое поле и разрушать контекст. Снимок кандидатов хранится только до выбора/закрытия панели. Фокус изменился — план отбрасывается.
+If a manual correction has an unambiguous candidate, it is applied immediately. For several candidates, a compact non-activating `NSPanel` with a candidate language and string where the user can press 1-3 or Esc. The panel should not activate another text field and destroy the context. Candidate photos are stored only until the panel is selected/closed. The focus has changed - the plan is dropped.
 
-## 8. Конфигурация, ресурсы и данные
+## 8. Configuration, resources and data
 
-| Объект | Поля и политика |
+| Object | Fields and politics |
 |---|---|
 | `AppSettings` | schemaVersion, autoEnabled, enabledSourceIDs, sourceOrder, hotkey, launchAtLogin |
-| `ApplicationException` | bundleID, displayName — локально |
-| `WordException` | normalizedWord, sourceID — только явные пользовательские записи |
+| `ApplicationException` | bundleID, displayName - locally |
+| `WordException` | NormalizedWord, sourceID – only explicit user records |
 | `LanguageSpec` | languageCode, bundledModelVersion, supportedSourceIDs |
-| `Candidate` | text, sourceID, language, features, scores — память текущей операции |
-| `TypingContext` | contextID, revision, currentSourceID, focusedElementReference — память |
-| `TokenSnapshot` | physicalKeys, visibleString, sourceID, contextRevision — память |
-| `CorrectionPlan/UndoRecord` | original/result, ranges, sources, revision — память до инвалидации |
+| `Candidate` | text, sourceID, language, features, scores – memory of the current operation |
+| `TypingContext` | contextID, revision, currentSourceID, focusedElementReference |
+| `TokenSnapshot` | physicalKeys, visibleString, sourceID, contextRevision |
+| `CorrectionPlan/UndoRecord` | original/result, ranges, sources, revision – memory before invalidation |
 
-Простые настройки сохраняются в UserDefaults. Исключения — версионированный Codable JSON, запись через атомарную подмену файла в каталоге Application Support. Миграция схемы должна быть определена до обновлений. Если конфигурация повреждена, приложение сообщает о необходимости пересохранения и загружается с безопасным состоянием автоматики.
+Simple settings are saved in UserDefaults. Exceptions are the versioned Codable JSON, writing through atomic file substitution in the Application Support directory. The migration of the scheme must be determined prior to updates. If the configuration is damaged, the application reports the need for resave and loads with a safe state of automation.
 
-Языковые модели поставляются как неизменяемые ресурсы приложения. Манифест и поддерживаемая версия формата проверяются при загрузке; отдельный runtime-хэш ресурсов не требуется для первого релиза. Сбой модели приводит к отключению автоматического распознавания, при этом доступные проверенные ручные системные команды могут продолжать работу.
+Language models are delivered as immutable application resources. The manifest and the supported version of the format are verified when downloaded; a separate runtime hash of resources is not required for the first release. The model failure causes automatic recognition to be disabled, while the available verified manual system commands can continue to work.
 
-## 9. Статистика распространения и автономность
+## 9. Distribution metrics and offline operation
 
-Все версии от 0.1 до 1.0 работают без сетевых обращений приложения. Нет клиента телеметрии, серверного endpoint, идентификаторов установок, внешних SDK аналитики и сетевой зависимости распознавания. Языковые ресурсы поставляются с приложением. Обновления скачиваются пользователем вручную через публичные релизы.
+All versions from 0.1 to 1.0 work without application network calls. There is no telemetry client, server endpoint, installation identifiers, external analytics SDKs, and network dependency recognition. Language resources are supplied with an application. Updates are downloaded manually by the user through public releases.
 
-Владелец проекта получает приблизительную оценку интереса по публичным счётчикам скачиваний артефактов GitHub Releases. Эти числа не определяют уникальные установки или активных пользователей. [GitHub Releases API](https://docs.github.com/en/rest/releases/releases).
+The owner of the project receives a rough estimate of interest on public counters downloading artifacts GitHub Releases. These numbers do not identify unique installations or active users. [GitHub Releases API](https://docs.github.com/en/rest/releases/releases).
 
-Проверка приватности включает отсутствие сетевых запросов, отсутствие текста ввода в диагностике и файлах настроек, сброс оперативного контекста и корректную реакцию на Secure Input. Отдельное решение понадобилось бы для любой будущей телеметрии. Перед публичным релизом проверяются фактическая реализация и применимые требования ЕС.
+Privacy checks include no network requests, no input text in diagnostics and settings files, resetting operational context and correct response to Secure Input. A separate solution would be needed for any future telemetry. Prior to the public release, the actual implementation and applicable EU requirements are checked.
 
-## 10. Проверка качества языковой модели
+## 10. Quality check of the language model
 
-### 10.1. Корпуса
+### 10.1. corps
 
-Нужны независимые наборы корректного текста для всех четырёх языков, короткие фразы, смешанная переписка, термины и имена. Корпуса выбираются с документированным происхождением и разрешением на используемый способ распространения. Обучающие, калибровочные и тестовые наборы разделяются по источникам/документам или устойчивому хэшу. Простое разбиение случайных отдельных повторяющихся слов недопустимо из-за утечки оценок.
+Independent correct text sets for all four languages, short phrases, mixed correspondence, terms and names are needed. The hulls are selected with documented origin and permission for the method of distribution used. Training, calibration and test kits are divided by source/document or stable hash. Simply breaking down random individual repeating words is unacceptable because of leaked grades.
 
-1. **Традиционный ввод.** Корректная физическая последовательность для исходного языка, ожидаемая операция — `keep`.
-2. **Искусственная ошибка раскладки.** Сгенерировать физические клавиши для целевого текста, затем получить ошибочный видимый текст в каждом из трёх иных источников. Цель — восстановление исходного текста и соответствующего source ID. Записи без однозначного физического отображения отмечаются как непредставимые для данного теста.
-3. **Смешанные фразы.** Чередовать EN/RU/UK/CS, включая естественные общие слова, заимствования, аббревиатуры, числовые последовательности.
-4. **Нестандартные токены.** URL, e-mail, код, пароли/тестовые секреты, артикулы, диакритика и неоконченные слова.
-5. **Регрессии.** Короткий версионированный набор вручную проверенных примеров для всех 12 направлений, одинаковых кандидатов, Shift, Caps Lock, апострофов и вариантов CS.
+1. **Traditional input.** Correct physical sequence for source language, expected operation `keep`.
+2. **Artificial layout error.** Generate physical keys for the target text, then get erroneous visible text in each of the other three sources. The goal is to restore the source code and the corresponding source ID. Records without unambiguous physical display are marked as unrepresentable for this test.
+3. **Mixed phrases.** Alternate EN/RU/UK/CS, including natural common words, borrowings, abbreviations, number sequences.
+4. **Non-standard tokens.** URL, e-mail, code, passwords/test secrets, articles, diacriticism and unfinished words.
+5. **Regression.** A short versioned set of manually verified examples for all 12 destinations, identical candidates, Shift, Caps Lock, apostrophes and CS variants.
 
-Ни один корпус не строится из скрытого накопления пользовательского ввода. При будущем добровольном предоставлении примеров через репозиторий потребуется отдельное явное согласие и очистка данных.
+No enclosure is built from a hidden accumulation of user input. In the future, voluntary provision of examples through a repository will require separate explicit consent and data cleanup.
 
-### 10.2. Метрики и целевые критерии
+### 10.2. Metrics and target criteria
 
-| Метрика | Формула / критерий | Предлагаемая цель RC |
+| Metrica | Formula/criteria | Proposed RC objective |
 |---|---|---|
-| Precision автоматических исправлений | Корректные преобразования / все автоматические преобразования | ≥ 99% на независимом тестовом корпусе |
-| False positives | Ненужные преобразования / корректные токены | ≤ 0.1% на корпусе корректного ввода |
-| Recall | Правильно исправленные ошибки / все исправимые однозначные ошибки | ≥ 85% для сильных межалфавитных случаев, измерить отдельно по каждой паре |
-| Близкие языки | Отдельные RU↔UK, EN↔CS, включая общие слова | Публиковать фактическое покрытие и отказы; precision приоритетнее полноты |
-| Правильность целевого источника | Доля исправлений в ожидаемый source ID | ≥ 99% среди корректируемых однозначных случаев |
-| Сохранность текста | Потерянные или затронутые вне диапазона символы | 0 в интеграционном регрессионном наборе |
-| Задержка оценки | p95 от получения достаточного токена до решения | ≤ 5 мс на минимальном целевом Apple M1, прогретая модель |
-| Задержка исправления | p95 от подтверждения кандидата до окончания безопасной операции | ≤ 50 мс в простых поддерживаемых редакторах |
-| Нагрузка в простое | Среднее за 5 минут без ввода | Практически нулевая; предложенный ориентир < 0.5% CPU |
-| Память | RSS приложения с загруженными четырьмя моделями | Измерить; первоначальный бюджет ≤ 100 МБ |
+| Precision of Automatic Corrections | Correct Transformations / All Automatic Transformations | ≥ 99% on an independent test case |
+| False positives | Unnecessary conversions/correct tokens | ≤ 0.1% on the correct input housing |
+| Recall | Corrected errors / all correctable unambiguous errors | ≥ 85% for severe interalphabetic cases, measured separately for each pair |
+| Close languages | individual RU ⁇ UK, EN ⁇ CS, including general words | Publish actual coverage and failures; precision prioritizes completeness |
+| Correctness of the target source | Proportion of corrections to expected source ID | ≥ 99% among corrected single-digit cases |
+| Preservation of text | Lost or affected characters outside the range | 0 in the integration regression set |
+| Delay in evaluation | p95 from obtaining a sufficient token before the decision | ≤ 5 ms on the minimum target Apple M1, heated model |
+| Delay in correction | p95 from confirmation of candidate to completion of safe operation | ≤ 50 ms in simple supported editors |
+| Load in idleness | Average in 5 minutes without input | Practically zero; suggested reference < 0.5% CPU |
+| Memory | RSS applications with four downloaded models | Measure; initial budget ≤ 100MB |
 
-Цели являются проектными ориентирами, результаты пока не измерены. Оценка должна включать доверительные интервалы или размер выборки, число коррекций и матрицу ошибок по 12 направленным парам. Если точность не достигается, повышаются пороги и корректируются данные; ухудшение полноты публикуется в отчёте. Особо важна фактическая доля воздержаний для однотипных кириллических и латинских языков.
+The objectives are project guidelines, the results have not yet been measured. The estimate should include confidence intervals or sample size, the number of corrections and the error matrix for 12 directional pairs. If accuracy is not achieved, thresholds are raised and data are adjusted; the deterioration of completeness is published in the report. Particularly important is the actual proportion of abstinences for the same type of Cyrillic and Latin languages.
 
-### 10.3. Метод подбора весов и порогов
+### 10.3. Method of weight and threshold selection
 
-1. Сформировать кандидатов по системным layout fixtures в офлайн-инструменте.
-2. Извлечь словарную частоту, символьные оценки, контекстные и структурные признаки.
-3. Оценить базовые модели отдельно: только словарь, только n-граммы, объединённый классификатор.
-4. На калибровочной части подобрать фиксированные веса и абсолютный/относительные пороги по языкам и длине.
-5. На закрытом тестовом наборе единожды измерить итоговое качество. Если нужна донастройка, старый holdout сохраняется как регрессия, создаётся новая независимая проверка.
-6. Экспортировать параметры, отчёт по метрикам, версию данных и reproducible manifest в репозиторий.
-7. Повторить измерение времени и памяти в нативном Swift-ядре, сравнить решения на golden fixtures с Python/reference вычислениями.
+1. Form candidates by system layout fixtures in an offline tool.
+2. Extract vocabulary frequency, symbolic evaluations, contextual and structural features.
+3. Evaluate the basic models separately: only the dictionary, only n-grams, combined classifier.
+4. On the calibration part, select fixed weights and absolute/relative thresholds in languages and length.
+5. On a closed test set, measure the final quality once. If you need to adjust, the old holdout is saved as a regression, a new independent check is created.
+6. Export parameters, metrics report, data version and reproducible manifest to the repository.
+7. Repeat the measurement of time and memory in the native Swift core, compare solutions on Golden fixtures with Python/reference calculations.
 
-## 11. Тестирование приложения
+## 11. Application testing
 
-### Unit-тестирование
+### Unit testing
 
-- Сравнение физического нажатия и Unicode-отображения, все 12 направлений и варианты Czech QWERTY/QWERTZ.
-- Нормализация Unicode, украинский апостроф и чешские combining marks.
-- Токенизация, удаление, пробелы, навигация, сброс при смене источника.
-- Ранжирование четырёх кандидатов, одинаковые строки, конфликтующие правила и граничные пороги.
-- Политика ручной/автоматической операции, pause, исключения.
-- Распознавание Double Shift, обычный Shift без преобразования, Caps Lock, автоповтор, таймауты по поддельным часам.
-- Сбой хранилища и миграция, атомарность настроек, отсутствие текста в диагностике.
-- Автономность: отсутствие сетевого клиента и сетевых запросов приложения.
+- Comparison of physical pressing and Unicode display, all 12 directions and variants of Czech QWERTY/QWERTZ.
+- Normalization of Unicode, Ukrainian apostrophe and Czech combining marks.
+- Tokenization, deletion, spaces, navigation, reset when changing the source.
+- Ranking of four candidates, same lines, conflicting rules and boundary thresholds.
+- Manual/automatic operation policy, pause, exceptions.
+- Double Shift Recognition, Normal Shift without Conversion, Caps Lock, Auto Repeat, Timeouts for Fake Watches.
+- Failure of storage and migration, atomic settings, lack of text in the diagnosis.
+- Autonomy: The absence of a network client and application network requests.
 
-### Интеграционное тестирование macOS
+### Integration testing of macOS
 
-| Область | Проверки |
+| Area | Checks |
 |---|---|
-| Редакторы | TextEdit, Chrome, Google Docs, Telegram, Notes, браузерные input/textarea/contenteditable, Electron и доступный офисный редактор |
-| Совместимость ОС | Минимальная macOS 15.x на Apple M1, рабочая 26.x и актуальная 27.x на Apple Silicon |
-| Набор | RU/UK/EN/CS, смешанные фразы, чешские составные клавиши, несколько физических клавиатур |
-| Границы | Пробел, пунктуация, Enter/Tab, клики, выделение, стрелки и paste |
-| Конкурентность | Быстрый ввод, смена окна во время операции, неожиданные синтетические события |
-| Разрешения | Отказ, отзыв, Secure Input, блокировка экрана, недоступное AX-поле |
-| Исключения | IDE, Terminal, активное и исключённое окно, возвращение к обычной обработке |
-| Стабильность | Долгая сессия набора, отключение event tap, сон и пробуждение системы |
-| Развёртывание | Запуск подписанного дистрибутива, Gatekeeper, логин-элемент, обновление без потери настроек |
-| Приватность | Проверка файлов Application Support, диагностических сообщений и отсутствия сетевого трафика приложения |
+| Editors | TextEdit, Chrome, Google Docs, Telegram, Notes, browser input/textarea/contenteditable, Electron and affordable office editor |
+| OS compatibility | Minimum macOS 15.x on Apple M1, working 26.x and up-to-date 27.x on Apple Silicon |
+| Set | RU/UK/EN/CS, mixed phrases, Czech composite keys, several physical keyboards |
+| Boundaries | Space, punctuation, Enter/Tab, clicks, highlights, arrows and paste |
+| Concurrency | Fast typing, switching windows during an edit, unexpected synthetic events |
+| Permits | Failure, recall, Secure Input, screen lock, unavailable AX field |
+| Exceptions | IDE, Terminal, active and excluded window, return to normal processing |
+| Stability | Long typing session, event tap disabling, sleep and system wake-up |
+| Deployment | Launch of the signed distribution, Gatekeeper, login element, update without loss of settings |
+| Privacy | Verification of Application Support files, diagnostic messages and lack of application network traffic |
 
-Интеграционные тесты, требующие системных разрешений и реальных внешних окон, выполняются на выделенном Mac. Юнит-тесты и моделирование событий должны быть доступны в CI без пользовательского рабочего стола.
+Integration tests that require system resolutions and real external windows are performed on a dedicated Mac. Unit tests and event simulations should be available in CI without a custom desktop.
 
-## 12. План реализации и контрольные точки
+## 12. Implementation plan and checkpoints
 
-Первый осязаемый результат — ручная конвертация EN ↔ RU. До её проверки не фиксируется оценка сроков версии 1.0. Предварительный горизонт первой итерации — около недели после подготовки Xcode. Подробный сценарий в [PROTOTYPE_0.1.md](PROTOTYPE_0.1.md). План следующей итерации, учитывающий подтверждённую реализацию ручной замены и отмены, приведён в [PROTOTYPE_0.2.md](PROTOTYPE_0.2.md).
+The first tangible result is the manual conversion EN  ⁇  RU. Before it is checked, there is no estimate of the timing of version 1.0. The preliminary horizon for the first iteration is about a week after Xcode is prepared. Detailed scenario in [PROTOTYPE_0.1.md](PROTOTYPE_0.1.md). The plan for the next iteration, taking into account the confirmed implementation of manual replacement and undo, is given in the following section: [PROTOTYPE_0.2.md](PROTOTYPE_0.2.md).
 
-| Версия | Результат | Условие перехода |
+| Version | Result | Condition of transition |
 |---|---|---|
-| 0.1 — прототип | Сборка arm64, стабильный bundle ID/подпись, меню, события macOS, ручное исправление EN ↔ RU и отмена по Double Shift | Тесты TextEdit, Chrome, Google Docs, Telegram; успешная оценка безопасности замены |
-| 0.2 | Простые частотные словари EN/RU, фиксированные правила и пороги, автоисправление после обычной границы | Качество и стабильность измерены, исходный ввод при сомнении сохраняется |
-| 0.3 | Украинский источник, модели RU/UK и правила неоднозначности | Проверены новые направления и общие кириллические токены |
-| 0.4 | Чешский источник, EN/CS, QWERTY/QWERTZ и составные клавиши | Проверены все 12 направлений, структура физического преобразования |
-| 0.5 | Пауза, исключения, выбор языков, автозапуск, минимальные настройки, улучшение точности | Стабильная бета, данные и модели документированы |
-| 1.0 | Полный QA, автономность, лицензии, подписанный и нотарифицированный релиз | Пройдены критерии PRODUCT_SPEC и опубликована матрица совместимости |
+| 0.1 - Prototype | Build arm64, stable bundle ID/signature, menu, macOS events, manual fix EN  ⁇  RU and cancel by Double Shift | TextEdit, Chrome, Google Docs, Telegram tests; successful replacement security assessment |
+| 0.2 | Simple EN/RU frequency dictionaries, fixed rules and thresholds, self-correction after a normal boundary | Quality and stability measured, initial input in case of doubt is maintained |
+| 0.3 | Ukrainian source, RU/UK models and rules of ambiguity | New directions and common Cyrillic tokens tested |
+| 0.4 | Czech source, EN/CS, QWERTY/QWERTZ and composite keys | Checked all 12 directions, the structure of the physical transformation |
+| 0.5 | Pause, exceptions, language selection, auto-start, minimum settings, improved accuracy | Stable beta, data and models documented |
+| 1.0 | Full QA, Autonomy, Licenses, signed and notarized release | PRODUCT_SPEC criteria passed and compatibility matrix published |
 
-### 12.1. Первый спринт (0.1)
+### 12.1. First sprint (0.1)
 
-| Задача | Критерий окончания |
+| Responsibility | Ending criterion |
 |---|---|
-| Подготовка Xcode | Выбрана и проверена версия инструментов, native Debug build с минимальной целью macOS 15. |
-| Подпись и разрешения | Постоянный bundle ID и стабильная подпись, проверены выдача и отзыв доступов на повторной сборке. |
-| Menu bar skeleton | Без Dock, индикатор текущего источника и состояния доступа, выход. |
-| Event tap | Callback наблюдает незащищённый ввод, распознаёт Double Shift и не задерживает обычные события. |
-| Layout service | Получены системные идентификаторы EN и RU, подтверждены оба направления физической конвертации. |
-| Correction PoC | Ручное исправление и немедленная отмена с восстановлением текста и источника, метод Backspace + Unicode. |
-| Отчёт по PoC | Результаты TextEdit, Chrome, Google Docs, Telegram, быстрой смены окна, обычного Shift, ограничений ввода. |
+| Preparation of Xcode | Selected and tested version of the tools, native Debug build with a minimum goal macOS 15. |
+| Signature and permissions | Persistent bundle ID and stable signature, verified issuance and revocation of accesses on the rebuild. |
+| Menu bar skeleton | Without Dock, the current source and access status indicator is output. |
+| Event tap | Callback observes unsecured input, recognizes Double Shift and does not delay normal events. |
+| Layout service | System identifiers EN and RU were obtained, both directions of physical conversion were confirmed. |
+| Correction PoC | Manual correction and immediate undo with text and source restoration, Backspace + Unicode method. |
+| PoC report | Results of TextEdit, Chrome, Google Docs, Telegram, quick window change, regular Shift, input restrictions. |
 
-## 13. Основные технические неопределённости
+## 13. Major technical uncertainties
 
-| Вопрос | Решение / проверка на этапе |
+| Question | Decision / verification in the phase |
 |---|---|
-| Реальные разрешения и поведение event tap на macOS 15/26/27 | Проверить M1 на выбранном SDK и целевых версиях ОС. |
-| Backspace и Unicode могут вести себя иначе в отдельных редакторах | Проверить типы полей; AX для контекста, замена диапазона — проверяемая альтернатива. |
-| Выбор языка RU/UK или EN/CS неоднозначен на коротких словах | Контроль разницы оценок, правило воздержания, ручной выбор. |
-| Составные клавиши в чешской раскладке | Состояние dead key, проверка Swift↔macOS Unicode, fixtures. |
-| Double Shift может конфликтовать с пользовательскими сочетаниями | Проверка жеста и обычного модификатора, переназначение в 1.0. |
-| Накладные расходы большой модели | Начать со словаря Swift, оценить оптимизацию после измерений. |
-| Лицензии и происхождение частотных данных | Проверка конкретной версии и отдельных лицензий до включения данных. |
-| Счётчик GitHub не отражает активную аудиторию | Использовать только как показатель скачиваний. |
-| Своевременное распознавание внутри слова | Опциональный эксперимент после надёжного решения на границе слова. |
+| Real resolutions and behavior of event tap on macOS 15/26/27 | Check M1 on the selected SDK and target versions of the OS. |
+| Backspace and Unicode may behave differently in separate editors | Check field types; AX for context, range replacement is a verifiable alternative. |
+| The choice of RU/UK or EN/CS is ambiguous in short words | Control of the difference in assessments, the rule of abstinence, manual selection. |
+| Composite keys in the Czech layout | Dead key status, Swift ⁇ macOS Unicode check, fixtures. |
+| Double Shift may conflict with custom combinations | Check gesture and conventional modifier, reassignment to 1.0. |
+| Overheads of a large model | Start with the Swift dictionary, evaluate optimization after measurements. |
+| Licenses and Origin of Frequency Data | Verify a specific version and individual licenses before data is included. |
+| GitHub does not reflect an active audience | Use only as an indicator of downloads. |
+| Timely recognition within a word | Optional experiment after a reliable solution at the word boundary. |
 
-## 14. Реестр ключевых источников
+## 14. References
 
-1. [Apple CGEvent](https://developer.apple.com/documentation/coregraphics/cgevent) — клавиатурные события и интерфейсы Quartz.
-2. [Apple CGEventTapCreate](https://developer.apple.com/documentation/coregraphics/cgevent/tapcreate%28tap%3Aplace%3Aoptions%3Aeventsofinterest%3Acallback%3Auserinfo%3A%29?language=objc) — выбор уровня event tap и активный/пассивный характер.
-3. [Apple CGEventTapEnable](https://developer.apple.com/documentation/coregraphics/cgevent/tapenable%28tap%3Aenable%3A%29) — реактивация после отключения.
-4. [Apple UCKeyTranslate](https://developer.apple.com/documentation/coreservices/1390584-uckeytranslate) — перевод клавиш и состояние композиции.
-5. [Apple Accessibility](https://developer.apple.com/documentation/applicationservices/axuielement_h) — инспекция и управление атрибутами доступности.
-6. [Apple AXIsProcessTrustedWithOptions](https://developer.apple.com/documentation/applicationservices/1459186-axisprocesstrustedwithoptions) — запрос Accessibility-разрешения.
-7. [Apple MenuBarExtra](https://developer.apple.com/documentation/swiftui/menubarextra) — нативный интерфейс строки меню.
-8. [Apple SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice) — регистрация запуска при входе.
-9. [Apple NLLanguageRecognizer](https://developer.apple.com/documentation/naturallanguage/nllanguagerecognizer) — классификатор для сравнительной оценки.
-10. [Apple Notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) — подпись и нотарификация приложения.
-11. [wordfreq README](https://github.com/rspeer/wordfreq/blob/master/README.md) — описание частот и корпуса.
-12. [wordfreq CHANGELOG](https://github.com/rspeer/wordfreq/blob/master/CHANGELOG.md) — история поддержки языков.
-13. [wordfreq LICENSE](https://github.com/rspeer/wordfreq/blob/master/LICENSE.txt) и [NOTICE](https://github.com/rspeer/wordfreq/blob/master/NOTICE.md) — раздельные лицензии программного кода и данных.
-14. [LibreOffice dictionaries](https://github.com/LibreOffice/dictionaries) — потенциальные дополнительные языковые словари.
+1. [Apple CGEvent](https://developer.apple.com/documentation/coregraphics/cgevent) Keyboard events and Quartz interfaces.
+2. [Apple CGEventTapCreate](https://developer.apple.com/documentation/coregraphics/cgevent/tapcreate%28tap%3Aplace%3Aoptions%3Aeventsofinterest%3Acallback%3Auserinfo%3A%29?language=objc) Selection of event tap level and active/passive character.
+3. [Apple CGEventTapEnable](https://developer.apple.com/documentation/coregraphics/cgevent/tapenable%28tap%3Aenable%3A%29) - reactivation after shutdown.
+4. [Apple UCKeyTranslate](https://developer.apple.com/documentation/coreservices/1390584-uckeytranslate) Translation of keys and the state of the composition.
+5. [Apple Accessibility](https://developer.apple.com/documentation/applicationservices/axuielement_h) Inspection and management of accessibility attributes.
+6. [Apple AXIsProcessTrustedWithOptions](https://developer.apple.com/documentation/applicationservices/1459186-axisprocesstrustedwithoptions) Request accessibility permission.
+7. [Apple MenuBarExtra](https://developer.apple.com/documentation/swiftui/menubarextra) The native interface of the menu line.
+8. [Apple SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice) Registration of the launch at the entrance.
+9. [Apple NLLanguageRecognizer](https://developer.apple.com/documentation/naturallanguage/nllanguagerecognizer) A classifier for comparative evaluation.
+10. [Apple Notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) Signature and notarization of the application.
+11. [wordfreq README](https://github.com/rspeer/wordfreq/blob/master/README.md) - description of frequencies and body.
+12. [wordfreq CHANGELOG](https://github.com/rspeer/wordfreq/blob/master/CHANGELOG.md) A history of language support.
+13. [wordfreq LICENSE](https://github.com/rspeer/wordfreq/blob/master/LICENSE.txt) and [NOTICE](https://github.com/rspeer/wordfreq/blob/master/NOTICE.md) Separate licenses of program code and data.
+14. [LibreOffice dictionaries](https://github.com/LibreOffice/dictionaries) Potential additional language dictionaries.
 
-15. [Apple Code Signing Requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements) — стабильная идентичность сборок и разрешения.
-16. [Apple Developer enrollment](https://developer.apple.com/help/account/membership/program-enrollment) — условия участия и годовая стоимость.
-17. [Apple, выпуск macOS 27](https://www.apple.com/newsroom/2026/09/major-updates-for-apples-software-platforms-are-now-available/) — актуализация матрицы систем.
-18. [GitHub Releases API](https://docs.github.com/en/rest/releases/releases) — счётчики скачиваний файлов релизов.
+15. [Apple Code Signing Requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements) Stable identity of builds and permissions.
+16. [Apple Developer enrollment](https://developer.apple.com/help/account/membership/program-enrollment) Conditions of participation and annual cost.
+17. [Apple, release of macOS 27](https://www.apple.com/newsroom/2026/09/major-updates-for-apples-software-platforms-are-now-available/) Updating the system matrix.
+18. [GitHub Releases API](https://docs.github.com/en/rest/releases/releases) - release file download counters.

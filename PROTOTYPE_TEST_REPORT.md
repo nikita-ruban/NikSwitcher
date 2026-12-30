@@ -1,53 +1,50 @@
-# NikSwitcher 0.1 — отчёт о проверке прототипа
+# NikSwitcher 0.1 – Prototype Test Report
 
-Среда проверки: macOS, arm64, Xcode и Swift 6.
+Verification environment: macOS, arm64, Xcode and Swift 6.
 
-## Проверки сборки и ядра
+## Build and core checks
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| `xcodebuild` Debug, macOS arm64 | Успешно |
-| `codesign --verify` | Успешно (ad-hoc отладочная подпись) |
-| `swift test`, InputCore | 8 тестов, 0 ошибок |
-| Физическая EN/RU-конвертация | Проверена с тестовыми таблицами физических клавиш |
-| Double Shift и одиночный Shift | Проверены в детерминированных unit-тестах |
-| Границы токена, пробелы, Backspace, инвалидация | Проверены в unit-тестах |
+| `xcodebuild` Debug, macOS arm64 | Passed |
+| `codesign --verify` | Successfully (ad-hoc debugging signature) |
+| `swift test`, InputCore | 8 tests, 0 errors |
+| Physical EN/RU conversion | Tested with physical keyboard test tables |
+| Double Shift and Single Shift | Tested in deterministic unit tests |
+| Token boundaries, spaces, Backspace, invalidation | Tested in unit tests |
 
-## Проверки в реальных приложениях
+## Testing in real applications
 
-Для запуска наблюдателя должны быть предоставлены Accessibility и Input Monitoring. Необходимо самостоятельно запустить собранный прототип и включить мониторинг. До фактической проверки все строки ниже имеют статус «ожидает».
+Accessibility and Input Monitoring must be provided to run the observer. It is necessary to start the assembled prototype and enable monitoring. Until the actual check, all lines below have the status of "waiting."
 
-| Приложение / поле | EN → RU | RU → EN | Отмена | Сохранность текста, курсор | Статус |
+| Application / field | EN → RU | RU → EN | Undo | Preservation of text, cursor | Status |
 |---|---|---|---|---|---|
-| TextEdit, новый документ | — | — | — | — | Ожидает |
-| Chrome, тестовые input и textarea | — | — | — | — | Ожидает |
-| Chrome, адресная строка | — | — | — | — | Ожидает |
-| Google Docs, тестовый документ | — | — | — | — | Ожидает |
-| Telegram, неотправленный тестовый ввод | — | — | — | — | Ожидает |
+| TextEdit, new document | — | — | — | — | Waiting |
+| Chrome, Test Input and Textarea | — | — | — | — | Waiting |
+| Chrome, address bar | — | — | — | — | Waiting |
+| Google Docs, a test document | — | — | — | — | Waiting |
+| Telegram, unsent test input | — | — | — | — | Waiting |
 
-Проверяемые сценарии: `ghbdtn` ↔ `привет`, `руддщ` ↔ `hello`, прописные буквы, один trailing space, быстрое переключение между окнами, одиночный Shift, Shift+буква, отмена, защищённое поле и недоступный AX-контекст.
+Planned scenarios include `ghbdtn` ↔ `привет`, `руддщ` ↔ `hello`, capital letters, one trailing space, fast switching between windows, single Shift, Shift+letter, undo, protected field and inaccessible AX context.
 
-## Выбранная реализация замены
+## Replacement strategy
 
-Используется проверенное выделение текстового суффикса через Accessibility, либо через Shift-Left с последующей проверкой диапазона, и единая Unicode-вставка. Этот вариант уменьшает риск потери символов при частичной ошибке удаления. Прежде чем изменить источник, исполнитель проверяет итоговый текст в том же поле. Поддержка редактора зависит от доступности подтверждаемого диапазона. Неопределённый результат или изменение фокуса блокируют дальнейшие синтетические действия.
+Select the exact suffix through Accessibility or Shift + Left, verify the range, and insert Unicode in one operation. This avoids partial deletion if a series of Backspace events fails. Verify the resulting text in the same field before changing the layout. Stop on focus changes or inconclusive results.
 
-## Ограничения текущей проверки
+## Verification limits
 
-Проверки реальных приложений и системной активации глобального события не завершены. Самостоятельная выдача разрешений приложению агентом не выполняется. Пока фактическая интеграция не подтверждена, прототип не считается прошедшим критерии релиза 0.1 из `PROTOTYPE_0.1.md`.
+The initial tests did not establish global event handling or editor compatibility. The user controls all permission grants. The [0.1 acceptance criteria](PROTOTYPE_0.1.md) require integration evidence.
 
-## Проверка обновления интерфейса и единственности экземпляра
+## Menu and single-instance checks
 
-Исправлена отрисовка значка в статус-баре (`NSStatusItem`, фиксированное изображение 15×12 pt), диагностическая панель заменена нативным меню `NSMenu`, доступна русская и английская терминология. Единственность экземпляра обеспечена межпроцессной блокировкой и проверкой running applications. После закрытия старых копий и запуска обновлённого локальной сборки обнаружен один процесс NikSwitcher. При принудительной попытке второго запуска через `open -n` остался единственный процесс. Сборка прошла успешно, восемь тестов ядра — без ошибок. Визуальная проверка пользователем и функциональные испытания редактирования остаются необходимыми.
+The menu bar icon now uses a fixed 15 × 12 pt NSStatusItem image. A native NSMenu with English and Russian labels replaces the diagnostic panel. A process lock and running-app check left one instance after a second launch with `open -n`. The build and eight core tests passed.
 
-## Проверка после выдачи разрешений
+## Permission checks
 
-В системных настройках macOS визуально подтверждены включённые Accessibility и Input Monitoring для NikSwitcher. Запущен один экземпляр локальной сборки. TextEdit открыт в новом чистом документе, физическая последовательность `g h b d t n` при текущем русском источнике дала `привет`. Проверить последующий Double Shift через инструмент автоматизации не удалось: он не поддерживает нажатие отдельной клавиши-модификатора. Успешная ручная конвертация и отмена в реальном редакторе поэтому пока не подтверждены.
+System Settings showed Accessibility and Input Monitoring enabled. With Russian active, the physical keys `g h b d t n` produced `привет` in a blank TextEdit document. The automation tool could not press a modifier on its own, so this check did not validate Double Shift or undo.
 
+## F18 retest
 
-## Повторная проверка горячей клавиши F18
+The arm64 Debug build and eight tests passed. Launching with `-correctionShortcut f18` revealed missing permissions after ad-hoc signing. TextEdit applied its own capitalization and F18 did not correct the word. A local Chrome fixture provided an input, textarea, contenteditable and secure field for further testing.
 
-Сборка Debug arm64 и все восемь тестов ядра прошли. Новая сборка запущена для проверки с временным аргументом `-correctionShortcut f18`. Диагностика зафиксировала отсутствие системных разрешений. После пересборки с ad-hoc-подписью необходимо восстановить разрешения для текущей сборки.
-
-В новом документе TextEdit физический набор `g h b d t n` в RU дал `привет`. После F18 исправления раскладки не произошло, TextEdit применил собственную капитализацию. Открыта локальная тестовая HTML-страница в Chrome с input, textarea, contenteditable и защищённым полем. Продолжение испытаний зависит от восстановления системного доступа.
-
-Изменения: добавлен отдельный запрос Accessibility, автоматический запуск наблюдателя при появлении разрешений, диагностика статуса без записи текста пользователя. Добавлена проверяемая прямая замена AXSelectedText; эмуляция Unicode используется при явно неподдерживаемой операции и подтверждённом выделении, а право на неё проверяется только при необходимости.
+Subsequent changes added an explicit Accessibility request, automatic monitoring after approval and diagnostics that omit typed text. The AXSelectedText path checks its result. The Unicode fallback requires a confirmed selection and an unsupported direct edit. It checks posting permission only when needed.
