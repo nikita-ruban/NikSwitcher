@@ -1,292 +1,292 @@
-# Punto Switcher и Caramba Switcher — функциональная и техническая документация
+# Punto Switcher and Caramba Switcher - functional and technical documentation
 
-**Редакция 1.0 · Исследование на 27 декабря 2026 года**
+**Edition 1.0 · Research as of 27 December 2026**
 
-Документ предназначен для пользователей, аналитиков, разработчиков и тестировщиков настольных утилит автоматического переключения раскладки. Он объединяет описание продуктов, пользовательские сценарии, модель обработки ввода, функциональную матрицу и спецификацию поведения для самостоятельного проектирования аналогичной утилиты.
+This comparison covers layout detection, text replacement, undo, privacy and compatibility. It includes a test plan for an independently implemented macOS utility.
 
-## 1. Методика и границы исследования
+## 1. Scope and evidence
 
-Исследованы официальные страницы Яндекса, публикации разработчика Caramba, журнал версий и карточка Mac App Store, а для исторических настроек Punto — сторонние руководства. Ссылки приведены в соответствующих разделах. Функции, описанные только для старых сборок, отмечены отдельно. Публичные материалы описывают наблюдаемое поведение. Внутренние алгоритмы, словари, форматы файлов, исходный код и конкретные системные API оригинальных приложений не опубликованы в изученных материалах. Разделы 8–12 представляют самостоятельную функциональную спецификацию и инженерную модель. Установка и инструментальное тестирование оригинальных приложений в рамках исследования не проводились.
+Sources include Yandex product pages, the Caramba developer’s posts, release notes, a Mac App Store listing and historical third-party guides. Older features may differ by version. The review did not involve installing or instrumenting either product. Sections 8–12 describe a proposed design. The sources do not establish which algorithms, dictionaries or system APIs the original products use.
 
-## 2. Назначение и терминология
+## 2. Purpose and terminology
 
-Обе программы работают как фоновые настольные помощники при двуязычном вводе. Основная проблема — пользователь нажимает физически правильные клавиши, однако активный источник ввода выдаёт символы другого алфавита. Например, `vjcrdf` соответствует `москва`, а `цщкл` — `work` при стандартных раскладках RU и US.
+A user can press the right physical keys with the wrong input source active. On standard US and Russian layouts, `vjcrdf` maps to `москва` and `цщкл` maps to `work`.
 
-| Термин | Значение |
+| term | Meaning |
 |---|---|
-| Источник ввода / раскладка | Отображение физической клавиши и модификаторов в символы, например US QWERTY или русская ЙЦУКЕН. |
-| Конвертация раскладки | Замена символов по соответствию клавиш двух раскладок: `vjcrdf` → `москва`. |
-| Переключение раскладки | Изменение системного источника последующего ввода. |
-| Автопереключение | Распознавание ошибочной раскладки с исправлением текста и переключением источника ввода. |
-| Транслитерация | Передача написания средствами другого алфавита: `Москва` → `Moskva`. |
-| Автокоррекция | Исправление опечаток, регистра, пунктуации и иных ошибок в пределах языка. |
-| Автозамена | Раскрытие пользовательского сокращения в заранее заданную строку. |
-| Исключение | Условие, при котором автоматическую обработку ограничивают для слова или приложения. |
-| Горячая клавиша | Сочетание или характерная последовательность нажатий, запускающая команду. |
+| Input/layout source | Displaying physical keys and modifiers into symbols, such as US QWERTY or Russian JCUKEN. |
+| Conversion of layout | Replacement of symbols according to the correspondence of the keys of two layouts: `vjcrdf` → `москва`. |
+| Switching layouts | Change the system source of subsequent input. |
+| Auto-switching | Recognition of an erroneous layout with text correction and switching the input source. |
+| Transliteration | Transmission of writing by means of another alphabet: `Москва` → `Moskva`. |
+| Autocorrection | Correction of typos, case, punctuation and other errors within the language. |
+| Auto-replacement | Expand a user-defined abbreviation into a preset string. |
+| Exclusion | A condition in which automatic processing is restricted to a word or application. |
+| Shortcut | A combination or characteristic sequence of taps that triggers a command. |
 
-Различия между конвертацией, сменой системного языка, транслитерацией и раскрытием шаблона существенны для обработки текста и для корректного проектирования продукта.
+Differences between conversion, system language change, transliteration and pattern disclosure are essential for text processing and product design.
 
-## 3. Продукты и версии
+## 3. Products and versions
 
-| Параметр | Punto Switcher | Caramba Switcher |
+| Parameter | Punto Switcher | Caramba Switcher |
 |---|---|---|
-| Происхождение | Утилита Сергея Москалёва, впоследствии продукт Яндекса | Самостоятельный проект того же автора, публично представлен в 2018 г. |
-| Основная специализация | Управление раскладкой и дополнительные текстовые инструменты | Автоматическая раскладка, автокоррекция и минимизация действий пользователя |
-| ОС | Windows, macOS | Windows, macOS |
-| Лицензия | Бесплатная | Classic — бесплатная Windows-редакция, Pro — коммерческая, Corporate — корпоративная Windows-редакция |
-| Публичные версии, изученные в исследовании | Windows 4.4 и macOS 2.1 (журналы релизов Яндекса) | Windows Classic 2026.12.24, macOS Pro 2026.12.17 (карточка магазина) |
-| Языки автоматического распознавания | Русский и английский | Русский и английский, официально выделены US, Русский и Русский ПК |
+| Origins | Utility of Sergey Moskalev, later a product of Yandex | The independent project of the same author, publicly presented in 2018. |
+| Main specialization | Layout management and additional text tools | Automatic layout, autocorrection and minimization of user actions |
+| OS | Windows, macOS | Windows, macOS |
+| License | Free of charge | Classic - free Windows edition, Pro - commercial, Corporate - corporate Windows edition |
+| Public versions studied in the study | Windows 4.4 and macOS 2.1 (Yandex release logs) | Windows Classic 2026.12.24, macOS Pro 2026.12.17 (store card) |
+| Automatic recognition languages | Russian and English | Russian and English, officially highlighted US, Russian and Russian PC |
 
-Номера Punto отражают доступные тексты журналов релизов и сами по себе не доказывают номер последней сборки установщика. Исторический запуск Caramba с немецким языком упоминался в ранних публикациях, однако текущее описание продукта ориентировано на RU/EN. Локализация приложения и поддерживаемые языковые модели — разные характеристики.
+Punto numbers reflect available release log texts and do not by themselves prove the installer’s latest build number. Caramba's historic German-language launch has been mentioned in earlier publications, however the current product description is RU/EN-focused. Application localization and supported language models are different characteristics.
 
-Источники: [Яндекс Windows](https://yandex.ru/soft/punto/win/), [Яндекс Mac](https://yandex.ru/soft/punto/mac/), [Punto 4.4](https://yandex.ru/project/set/punto/release/win/0), [Punto 2.1](https://yandex.ru/project/set/punto/release/mac/0), [Caramba](https://caramba-switcher.com/), [Classic — обновления](https://caramba-switcher.com/update/), [Mac App Store](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
+Sources: [Yandex Windows](https://yandex.ru/soft/punto/win/), [Yandex Mac](https://yandex.ru/soft/punto/mac/), [Punto 4.4](https://yandex.ru/project/set/punto/release/win/0), [Punto 2.1](https://yandex.ru/project/set/punto/release/mac/0), [Caramba](https://caramba-switcher.com/), [Classic - Updates](https://caramba-switcher.com/update/), [Mac App Store](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
 
 ## 4. Punto Switcher
 
-### 4.1. Основной цикл работы
+### 4.1. Basic cycle of work
 
-Утилита запускается в фоне и показывает текущую раскладку в системной области. При печати она оценивает сочетания букв и при обнаружении ошибочного источника ввода исправляет набранное слово. Простые случаи могут распознаваться до конца слова, неоднозначные — после его завершения. Пользователь продолжает печатать в исправленной раскладке. Автоматику можно отключать через меню, сохраняя возможность ручных текстовых операций там, где они поддерживаются.
+The utility runs in the background and shows the current layout in the system area. When typing, it evaluates the combination of letters and when an erroneous source of input is found, corrects the typed word. Simple cases can be recognized until the end of the word, ambiguous - after its completion. The user continues to print in the corrected layout. Automation can be turned off via the menu, keeping manual text operations where they are supported.
 
-Пример: в английской раскладке пользователь вводит `cgjcb,j`, и приложение преобразует последовательность в `спасибо`.
+Example: in English layout, the user enters `cgjcb,j`, and the application converts the sequence into `спасибо`.
 
-Публичное описание объясняет результат, но не раскрывает точные пороги и алгоритм распознавания. [Официальная страница](https://yandex.ru/soft/punto/win/), [историческое руководство](https://vellisa.ru/punto-switcher).
+The public description explains the result, but does not disclose the exact thresholds and recognition algorithm. [Official page](https://yandex.ru/soft/punto/win/), [history](https://vellisa.ru/punto-switcher).
 
-### 4.2. Ручные операции и горячие клавиши Windows
+### 4.2. Manual operations and Windows hotkeys
 
-| Команда | Историческое сочетание по умолчанию | Поведение |
+| Team team | Historic default combination | Conduct |
 |---|---|---|
-| Конвертация последнего слова / отмена | Pause/Break | Перекодирует последнее слово, позволяет обратить ошибочное автопереключение. |
-| Конвертация выделенного текста | Shift + Pause/Break | Меняет раскладку выбранного фрагмента. |
-| Изменение регистра | Alt + Pause/Break | Инвертирует регистр выделенных букв. |
-| Транслитерация | Alt + Scroll Lock | Преобразует алфавит выделенного текста. |
-| Переключение языка одной клавишей | Настраивается | Например, отдельный Ctrl, если включена соответствующая опция. |
-| Управление автоматикой | Настраивается | Включает либо приостанавливает автоисправления. |
-| Работа с дневником и буфером | Настраивается | Вызывает соответствующую команду. |
+| Conversion of the last word / undo | Pause/Break | Recodes the last word, allows you to reverse the erroneous auto-switch. |
+| Conversion of highlighted text | Shift + Pause/Break | Changes the layout of the selected fragment. |
+| Changing the letter case | Alt + Pause/Break | Inverts the letter case of selected letters. |
+| Transliteration | Alt + Scroll Lock | Transforms the alphabet of the selected text. |
+| Switching the language with one key | Tune in | For example, a separate Ctrl if the appropriate option is enabled. |
+| Automation control | Tune in | Includes or suspends auto-corrections. |
+| Working with a diary and buffer | Tune in | Calling the appropriate team. |
 
-Клавиши могут быть переназначены. На компактных клавиатурах удобно выбрать альтернативу Break. В журнале 4.4 сообщается об удалении поддержки Win в назначениях из-за изменений Windows 10. Указанные дефолты относятся к историческому Windows-интерфейсу, macOS использует собственные сочетания. [Горячие клавиши и примеры](https://vellisa.ru/punto-switcher), [релиз 4.4](https://yandex.ru/project/set/punto/release/win/0).
+The keys can be reassigned. On compact keyboards, it is convenient to choose an alternative to Break. 4.4 reported the removal of Win support in appointments due to changes to Windows 10. These defaults refer to the historical Windows interface, macOS uses its own combinations. [Shortcuts and examples](https://vellisa.ru/punto-switcher), [release 4.4](https://yandex.ru/project/set/punto/release/win/0).
 
-### 4.3. Общие настройки и правила переключения
+### 4.3. General settings and switching rules
 
-Исторические Windows-версии предоставляют следующие категории:
+Historical Windows versions provide the following categories:
 
-| Категория | Содержание |
+| Category | Contents |
 |---|---|
-| Общие | Автозапуск, включение автоматики, индикация и управление переключением одной клавишей. |
-| Дополнительные параметры | Поведение с аббревиатурами, обработка клавиш и индикатора, дополнительные автоматические действия. |
-| Горячие клавиши | Назначение, изменение и выключение отдельных сочетаний. |
-| Правила переключения | Ручные условия распознавания слов и сочетаний букв: совпадение, начало, вхождение. |
-| Программы-исключения | Приостановка обработки в выбранном приложении или окне. |
-| Устранение проблем | Ограничение обработки русской и английской раскладками, совместимость с редакторами. |
-| Автозамена | Пользовательские пары сокращение → развёрнутая строка. |
-| Звуки | Настройка уведомлений о событиях. |
-| Дневник | Хранение вводимого текста и опционально содержимого буфера. |
+| General | Autostart, enable automation, display and control the switching of one key. |
+| Additional parameters | Behavior with abbreviations, key processing and indicator, additional automatic actions. |
+| Shortcuts | Assignment, change and deactivation of individual combinations. |
+| Switching rules | Manual conditions for recognizing words and combinations of letters: coincidence, beginning, entry. |
+| Exclusion programmes | Suspend processing in the selected application or window. |
+| Resolving problems | Limitation of processing with Russian and English layouts, compatibility with editors. |
+| Auto-replacement | Custom pairs are shortened to an extended line. |
+| Sounds | Set up event notifications. |
+| Diary | Storage of input text and optionally buffer content. |
 
-При настройке правил пользователь задаёт условие для последовательности символов и желаемое направление поведения. Это позволяет учитывать профессиональные термины и ложные срабатывания. Среди параметров устранения конфликтов встречаются раздельные настройки ограничения отслеживаемых раскладок и допустимых автоматических переходов. [Обзор настроек](https://puntos.ru/news/6-nastrojki-programmy-punto-switcher.html), [инструкция](https://nastroyvse.ru/programs/review/kak-nastroit-punto-switcher.html).
+When setting the rules, the user sets a condition for the sequence of symbols and the desired direction of behavior. This allows you to take into account professional terms and false positives. Among the conflict resolution parameters, there are separate settings for limiting tracked layouts and permissible automatic transitions. [Overview of settings](https://puntos.ru/news/6-nastrojki-programmy-punto-switcher.html), [instruction](https://nastroyvse.ru/programs/review/kak-nastroit-punto-switcher.html).
 
-### 4.4. Исключения приложений
+### 4.4. Exceptions to applications
 
-В Windows можно указать исполняемый файл либо заголовок окна. Утилита ограничивает автоматические исправления при работе с соответствующим приложением. В некоторых сборках есть более строгий режим отказа от взаимодействия с исключёнными программами, при котором недоступны и команды ручной конвертации. Такой механизм полезен для игр, IDE, терминалов и специализированных редакторов. [Документация MANGO OFFICE](https://docs.mango-office.ru/ru/3_produkty-i-prilozheniya/3_kontakt-tsentr/24_prilozhenie_7_vzaimodeystvie.html), [журнал Punto 4.4](https://yandex.ru/project/set/punto/release/win/0).
+In Windows, you can specify an executable file or a window header. The utility limits automatic corrections when working with the corresponding application. In some builds there is a stricter mode of refusal to interact with excluded programs, in which manual conversion commands are not available. Such a mechanism is useful for games, IDEs, terminals and specialized editors. [Documentation by MANGO OFFICE](https://docs.mango-office.ru/ru/3_produkty-i-prilozheniya/3_kontakt-tsentr/24_prilozhenie_7_vzaimodeystvie.html), [Journal of Punto 4.4](https://yandex.ru/project/set/punto/release/win/0).
 
-### 4.5. Автозамена (сниппеты)
+### 4.5. Auto-replacement (snippets)
 
-Пользователь назначает сокращение и полную строку, например `подп` → `С уважением, Александр`. В историческом интерфейсе можно выбирать способ активации замены и просматривать созданные записи. Типовые назначения: реквизиты, приветствия, адреса, подписи, шаблоны ответов, длинные технические выражения. Сниппеты следует отличать от языковых правил, поскольку пользователь явно определяет результат раскрытия. [Яндекс](https://yandex.ru/soft/punto/mac/), [руководство](https://www.bestfree.ru/soft/sys/keyboardswitcher.php).
+The user assigns an abbreviation and a full line, for example `подп` → `С уважением, Александр`. In the historical interface, you can choose how to activate the replacement and view the created records. Typical appointments: details, greetings, addresses, signatures, response templates, long technical expressions. Snippets should be distinguished from language rules because the user explicitly determines the result of the disclosure. [Yandex](https://yandex.ru/soft/punto/mac/), [guide](https://www.bestfree.ru/soft/sys/keyboardswitcher.php).
 
-### 4.6. Текстовые преобразования и буфер обмена
+### 4.6. Text Transformations and Exchange Buffer
 
-В исторических Windows-сборках дополнительно описаны изменение регистра, транслитерация, ручная конвертация выделения, работа с историей буфера, преобразование чисел в слова, обращение к проверке правописания через MS Word и запуск интернет-поиска по тексту. Некоторые старые меню содержали интеграции с социальными сервисами. Работоспособность внешних интеграций на современных системах не проверена. Операции над буфером изменяют либо возвращают его текстовое содержимое. [Руководство](https://vellisa.ru/punto-switcher).
+Historical Windows builds additionally describe register change, transliteration, manual selection conversion, work with buffer history, converting numbers into words, accessing spelling checks through MS Word and running an Internet search for text. Some of the older menus included integrations with social services. The efficiency of external integrations on modern systems has not been tested. Operations on the buffer change or return its text content. [Management](https://vellisa.ru/punto-switcher).
 
-### 4.7. Дневник
+### 4.7. Diary
 
-Дополнительный инструмент Windows позволяет по явной настройке сохранять набираемый текст, просматривать записи за период, удалять их и определять срок хранения. Исторически предусмотрены пароль для просмотра и опциональная запись содержимого буфера. В 4.4 появилась отдельная настройка для сохранения буфера в программах-исключениях. Наличие пароля само по себе не подтверждает криптографическое шифрование файлов дневника. Для конфиденциальных рабочих мест необходимо проверять допустимость такого хранения. [Параметры дневника](https://nastroyvse.ru/programs/review/kak-nastroit-punto-switcher.html), [Punto 4.4](https://yandex.ru/project/set/punto/release/win/0).
+The additional Windows tool allows you to explicitly save typed text, view records for a period, delete them and determine the shelf life. Historically, there is a password for viewing and an optional record of buffer content. In 4.4, a separate setting appeared to save the buffer in exception programs. The presence of a password does not in itself confirm the cryptographic encryption of diary files. For confidential workplaces, it is necessary to check the admissibility of such storage. [Diary parameters](https://nastroyvse.ru/programs/review/kak-nastroit-punto-switcher.html), [Punto 4.4](https://yandex.ru/project/set/punto/release/win/0).
 
-### 4.8. Индикация и обратная связь
+### 4.8. Indication and feedback
 
-Windows-версия использует системную область уведомлений, обозначение языка, меню и плавающий индикатор. В настройках можно управлять звуковыми событиями и отображением статуса. В 4.4 исправлялось автоматическое скрытие плавающего индикатора. В типичном сценарии пользователь различает смену источника ввода и отключённую автоматику по интерфейсу. [Punto 4.4](https://yandex.ru/project/set/punto/release/win/0), [обзор](https://public-pc.com/punto-switcher-chto-eto-za-programma/).
+The Windows version uses the system notification area, language designation, menu and floating indicator. In the settings, you can manage sound events and status display. In 4.4, the automatic concealment of the floating indicator was corrected. In a typical scenario, the user distinguishes between a change in input source and a disconnected automation over the interface. [Punto 4.4](https://yandex.ru/project/set/punto/release/win/0), [survey](https://public-pc.com/punto-switcher-chto-eto-za-programma/).
 
-### 4.9. Особенности macOS
+### 4.9. Features of macOS
 
-Официальная страница подтверждает конвертацию RU/EN, настройку сочетаний и автозамену. В журнале релиза 2.1 также указаны настраиваемая строка поиска по сайтам и обновлённые правила распознавания. Полное совпадение функций Windows и Mac не установлено. На современных macOS следует отдельно проверять разрешения, конвертацию выделения, сочетания и общую совместимость. [Punto Mac](https://yandex.ru/soft/punto/mac/), [релиз 2.1](https://yandex.ru/project/set/punto/release/mac/0).
+The official page confirms RU/EN conversion, matching configuration and auto-replacement. The release log 2.1 also includes a customizable search bar for sites and updated recognition rules. The full match of Windows and Mac functions is not established. On modern macOS, you should separately check permissions, selection conversions, combinations and overall compatibility. [Punto Mac](https://yandex.ru/soft/punto/mac/), [release 2.1](https://yandex.ru/project/set/punto/release/mac/0).
 
 ## 5. Caramba Switcher
 
-### 5.1. Редакции и распространение
+### 5.1. Editorial and distribution
 
-С сентября 2026 года разработчик называет Pro основной редакцией. Бесплатная Classic для Windows обеспечивает три основных действия: автоматическое переключение, Single Shift и Double Shift. Pro для Windows и macOS дополняет их опечатками, расширенным управлением исключениями, звуками, ёфикацией и актуализацией правил. Corporate для Windows заявлена разработчиком как редакция без сетевого модуля для организаций, с закупкой пакетов лицензий. Pro распространяется с пробным периодом и годовой подпиской, стоимость зависит от магазина и действующего предложения. [Официальный сайт](https://caramba-switcher.com/), [Classic](https://caramba-switcher.com/update/), [App Store](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
+Since September 2026, the developer calls Pro the main edition. Free Classic for Windows provides three basic activities: Auto Switching, Single Shift and Double Shift. Pro for Windows and macOS complements them with typos, advanced exception management, sounds, revision and updating of rules. Corporate for Windows is announced by the developer as an editorial office without a network module for organizations, with the purchase of license packages. Pro is distributed with a trial period and an annual subscription, the cost depends on the store and the current offer. [Official website](https://caramba-switcher.com/), [Classic](https://caramba-switcher.com/update/), [App Store](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
 
-### 5.2. Управление раскладкой
+### 5.2. Lay-out management
 
-| Действие | Управление | Результат |
+| Action | Management | Result |
 |---|---|---|
-| Автоматическое исправление | При печати | Исправляет ошибочный набор и выбирает подходящий источник ввода. |
-| Single Shift | Одиночное нажатие Shift | Запускает ручную смену системного языка при включённой функции. |
-| Double Shift | Два последовательных нажатия Shift | Корректирует последнее слово или отменяет ошибочную конвертацию. |
-| Альтернатива Double Shift | Pause/Break | Ручная отмена/конвертация в поддерживаемых конфигурациях. |
-| Управление автоматикой | Меню приложения | Приостановка и возобновление автоматической обработки. |
-| Конвертация выделения | Alt+Shift исторически | Описана в ранних обзорах, актуальный дефолт и наличие по редакциям следует подтвердить отдельно. |
+| Automatic correction | In print | Corrects the erroneous set and selects the appropriate input source. |
+| Single Shift | Single tap of Shift | Starts manual system language change when the function is turned on. |
+| Double Shift | Two consecutive Shift presses | Corrects the last word or cancels an error conversion. |
+| Alternative to Double Shift | Pause/Break | Manual undo/conversion in supported configurations. |
+| Automation control | Application menu | Suspension and resumption of automatic processing. |
+| Selection conversion | Alt+Shift Historically | Described in early reviews, current default and availability by editorial staff should be confirmed separately. |
 
-Одна из технически важных особенностей — необходимость различать одиночную клавишу Shift, двойной жест и обычное применение Shift как модификатора. Например, ввод заглавной буквы не должен случайно вызвать Single Shift. [Описание Caramba](https://caramba-switcher.com/).
+One of the technically important features is the need to distinguish between a single Shift key, a double gesture and the usual use of Shift as a modifier. For example, entering a capital letter should not accidentally trigger a Single Shift. [Description of Caramba](https://caramba-switcher.com/).
 
-### 5.3. Распознавание слов и исключения
+### 5.3. Word recognition and exclusions
 
-Языковая модель определяет правдоподобие вводимой последовательности. Продукт учитывает регистр и некоторые аббревиатуры. Слова, ошибочно преобразуемые автоматикой, можно заносить в список исключений Pro. Добавление некоторых распространённых слов, сокращений и одиночных букв ограничивается для сохранения согласованности модели.
+The language model determines the plausibility of the input sequence. The product takes into account the letter case and some abbreviations. Words that are erroneously converted by automatics can be added to the Pro exclusion list. The addition of some common words, abbreviations and single letters is limited to maintain consistency in the model.
 
-Исторические версии автоматически обучались на повторном наборе после удаления ошибочно исправленного слова. В журнале macOS Pro от 22 сентября 2026 года прямо указано отключение такого автоматического создания исключений. Существующие исключения сохраняются, дальнейшие слова пользователь добавляет сам. Это подтверждено для указанной ветки macOS, поведение текущей Windows Classic/Pro в данном сценарии требует отдельного теста. [App Store — история версий](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
+Historical versions were automatically trained on re-typing after deleting the wrongly corrected word. In the magazine macOS Pro dated September 22, 2026 explicitly stated to disable such automatic exception creation. Existing exceptions are retained, further words are added by the user himself. This is confirmed for the specified macOS branch, the behavior of the current Windows Classic/Pro in this scenario requires a separate test. [App Store – Version History](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
 
-Обновление Classic 2026.12.24 улучшает обработку английских аббревиатур, введённых строчными буквами. Совершенствование модели подтверждено журналом, но точность отдельных терминов не гарантирована. [Журнал Classic](https://caramba-switcher.com/update/).
+Classic 2026.12.24 update improves the processing of English abbreviations entered in lowercase letters. Improvements to the model are confirmed by the journal, but the accuracy of individual terms is not guaranteed. [Classic](https://caramba-switcher.com/update/).
 
-### 5.4. Автокоррекция Pro
+### 5.4. Autocorrection Pro
 
-Разработчик приводит следующие классы исправлений, иллюстрирующие функциональность:
+The developer gives the following classes of corrections, illustrating the functionality:
 
-| Класс | Пример для проверки | Ожидаемое поведение |
+| Class class | Example of verification | Expected behaviour |
 |---|---|---|
-| Ошибочный начальный регистр | `ДОбрый` | Коррекция случайно удержанного Shift. |
-| Типовые опечатки | `пожалуста` | Исправление поддерживаемых моделью слов. |
-| Пропуск пробела | `книгаАвтора` | Разделение слов при распознанной аномалии. |
-| Цифра вместо знака | `ура1` | Возможная замена на восклицательный знак. |
-| Ошибочный Shift около скобок | `9текст0` | Возможная коррекция скобок. |
-| Пунктуация другой раскладки | `словоб` | Исправление известных комбинаций с запятой и точкой. |
-| Частицы и дефисы | `когдаже`, `гдето` | Коррекция известных форм раздельного и дефисного написания. |
-| Ёфикация | `елка` | Установка `ё` там, где модель определяет нужное написание. |
+| Errorous initial register | `ДОбрый` | Correction of the accidentally held Shift. |
+| Typical typos | `пожалуста` | Correction of model supported words. |
+| Missing the gap | `книгаАвтора` | Separation of words in recognized anomaly. |
+| Number instead of sign | `ура1` | Possible replacement for an exclamation point. |
+| Misguided Shift near brackets | `9текст0` | Possible bracket correction. |
+| Punctuation of other layouts | `словоб` | Correction of known semicolon and point combinations. |
+| Particles and hyphens | `когдаже`, `гдето` | Correction of known forms of separate and hyphen writing. |
+| Ephification | `елка` | Installation `ё` where the model determines the desired writing. |
 
-Это иллюстративные входы для проектирования тестов, а не результаты проведённого теста. Разработчик отдельно демонстрирует некоторые случаи знаков препинания, ошибочного Shift и частиц в блоге. Ёфикация допускает пользовательские исключения, в том числе для имён и названий. [Блог разработчика](https://caramba-switcher.com/blog/macos-typing-corrections/), [история Mac-версий](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
+These are illustrative inputs for designing tests, not test results. The developer separately demonstrates some cases of punctuation marks, erroneous Shift and particles in the blog. Evolution allows for user exceptions, including for names and names. [Developer's blog](https://caramba-switcher.com/blog/macos-typing-corrections/), [Mac history](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
 
-### 5.5. Контекст приложений
+### 5.5. Context of applications
 
-Встроенные исключения снижают вмешательство в IDE, игры и отдельный специализированный софт. Pro позволяет редактировать список и возвращать выбранное приложение в режим обработки. Разработчик также описывает специальную папку `Games` в контексте исключений. Возможность распознавания всех приложений и всех браузерных окон ограничена, поэтому важно проверять каждый целевой редактор. [Caramba](https://caramba-switcher.com/en/mac/).
+Built-in exceptions reduce interference with IDEs, games, and separate specialized software. Pro allows you to edit the list and return the selected application to processing mode. The developer also describes a special folder `Games` in the context of exceptions. The ability to recognize all applications and all browser windows is limited, so it’s important to check each target editor. [Caramba](https://caramba-switcher.com/en/mac/).
 
-### 5.6. Пароли, CAPTCHA, ограниченный доступ к клавиатуре
+### 5.6. Passwords, CAPTCHA, limited access to the keyboard
 
-По опубликованному описанию Caramba может распознавать последовательности, похожие на пароль длиннее шести символов, содержащий сочетание регистров, цифр или знаков, и переключать их на английский. Это эвристика, которая зависит от контекста и доступности события клавиатуры.
+According to the published description, Caramba can recognize sequences similar to a password longer than six characters, containing a combination of registers, numbers or characters, and switch them to English. It is a heuristic that depends on the context and availability of the keyboard event.
 
-На macOS при активном Secure Input системный доступ сторонней программы к событиям клавиш блокируется. Caramba отображает ошибку состояния. Такая ситуация бывает при работе с менеджерами паролей и инструментами электронной подписи. Для обычных незащищённых полей работа восстанавливается после освобождения Secure Input приложением, которое его удерживает. [Справка Secure Input](https://caramba-switcher.com/help/secure-input/).
+On macOS with active Secure Input, the system access of a third-party program to key events is blocked. Caramba displays a state error. This happens when working with password managers and electronic signature tools. For conventional unsecured fields, work is restored after Secure Input is released by the application that holds it. [Help Secure Input](https://caramba-switcher.com/help/secure-input/).
 
-Для CAPTCHA пользователь может временно отключить автоматику. Классификация CAPTCHA и паролей в публичном описании не гарантирует универсальную обработку. [Официальное описание](https://caramba-switcher.com/).
+For CAPTCHA, the user can temporarily turn off the automation. The classification of CAPTCHA and passwords in the public description does not guarantee universal processing. [Official description](https://caramba-switcher.com/).
 
-### 5.7. Совместимость и ограничения
+### 5.7. Compatibility and limitations
 
-Разработчик предупреждает о неполном охвате опечаток, аббревиатур, искусственно искажённых слов, языков программирования и умляутов. RDP не поддерживается согласно официальной странице. Исторические и современные команды могут отличаться по платформе. В журнале Mac Pro от октября 2026 отмечено исключение автоматики при Tab и Shift+Tab для перехода между полями. Указанный минимум для текущей Mac Pro в магазине — macOS 15.2. [Ограничения](https://caramba-switcher.com/en/mac/), [Mac App Store](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
+The developer warns about incomplete coverage of typos, abbreviations, artificially distorted words, programming languages and umlauts. RDP is not supported according to the official page. Historical and contemporary teams may differ on the platform. Mac Pro magazine dated October 2026 noted the exclusion of automation with Tab and Shift+Tab for transition between fields. The minimum specified for the current Mac Pro in the store is macOS 15.2. [Restrictions](https://caramba-switcher.com/en/mac/), [Mac App Store](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
 
-### 5.8. Приватность и обновление
+### 5.8. Privacy and renewal
 
-Corporate по заявлению производителя функционирует без сетевого модуля. Pro регулярно получает улучшения языковых правил. Карточка Mac App Store указывает возможность обработки идентификатора устройства для функциональности приложения, согласно декларации разработчика. Публичные источники не дают достаточных сведений для вывода о конкретных сетевых пакетах, хранении всех исключений или полном отсутствии любых других данных. [Corporate](https://caramba-switcher.com/contact/), [App Store](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
+Corporate, according to the manufacturer, operates without a network module. Pro regularly receives improvements in language rules. The Mac App Store listing indicates the ability to process the device ID for the functionality of the application, according to the developer's declaration. Public sources do not provide sufficient information to infer specific network packets, store all exceptions, or completely omit any other data. [Corporate](https://caramba-switcher.com/contact/), [App Store](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
 
-## 6. Сводная функциональная матрица
+## 6. Consolidated functional matrix
 
-`Да` — подтверждено в открытой документации. `Ист.` — описано для исторических версий. `—` — отдельная функция не подтверждена. `?` — необходима проверка редакции или поведения.
+`Yes` Confirmed in open documentation. `Historical` Described for historical versions. `—` A separate function has not been confirmed. `?` Verify the specific edition and behavior.
 
-| Функция | Punto Windows | Punto macOS | Caramba Classic Win | Caramba Pro Win/macOS |
+| Function | Punto Windows | Punto macOS | Caramba Classic Win | Caramba Pro Win/macOS |
 |---|---|---|---|---|
-| RU ↔ EN автоисправление | Да | Да | Да | Да |
-| Ручная смена раскладки | Да | Да | Да | Да |
-| Конвертация последнего слова | Да | ? | Да | Да |
-| Отмена автоисправления | Да | ? | Да | Да |
-| Конвертация выделения | Да | ? | Ист. | ? |
-| Массовая конвертация буфера | Ист. | ? | — | — |
-| Переназначение горячих клавиш | Да | Да | ? | ? |
-| Одноклавишное переключение | Да | ? | Да | Да |
-| Двойной Shift | ? | ? | Да | Да |
-| Правила переключения по шаблонам | Да | ? | ? | Исключения / правила модели |
-| Редактируемые исключения слов | Да | ? | ? | Да |
-| Автоматическое обучение исключениям | ? | ? | Ист. | Ист.; в Mac Pro с 09.2026 снято |
-| Исключения приложений | Да | ? | Базовая контекстная обработка — ? | Да |
-| Опечатки в естественном языке | Ист., ограниченно | ? | — | Да |
-| Исправление регистра | Ист. | ? | ? | Да |
-| Автоматическая ёфикация | — | — | — | Да |
-| Пользовательские сниппеты | Да | Да | — | — |
-| Транслитерация | Ист. | ? | — | — |
-| Проверка орфографии через Word | Ист. | — | — | — |
-| Числа словами / интернет-поиск | Ист. | Поиск — да | — | — |
-| История буфера | Ист. | ? | — | — |
-| Дневник ввода | Да | ? | — | — |
-| Звуковые уведомления | Да | ? | ? | Да |
-| Системный индикатор | Да | Да | Да | Да |
-| Редакция без сети, заявленная производителем | — | — | — | Corporate Win отдельно |
+| RU ↔ EN auto-correction | Yes | Yes | Yes | Yes |
+| Manual layout switching | Yes | Yes | Yes | Yes |
+| Last-word conversion | Yes | ? | Yes | Yes |
+| Undo automatic correction | Yes | ? | Yes | Yes |
+| Convert selected text | Yes | ? | Historical | ? |
+| Bulk clipboard conversion | Historical | ? | — | — |
+| Custom shortcuts | Yes | Yes | ? | ? |
+| Single-key switching | Yes | ? | Yes | Yes |
+| Double Shift | ? | ? | Yes | Yes |
+| Pattern-based rules | Yes | ? | ? | Exceptions/model rules |
+| Editable word exceptions | Yes | ? | ? | Yes |
+| Learn exceptions automatically | ? | ? | Historical | In Mac Pro from 09.2026 removed |
+| App exclusions | Yes | ? | Basic contextual processing - ? | Yes |
+| Natural language typo correction | Historical, limited | ? | — | Yes |
+| Case correction | Historical | ? | ? | Yes |
+| Automatic restoration of ё | — | — | — | Yes |
+| Custom snippets | Yes | Yes | — | — |
+| Transliteration | Historical | ? | — | — |
+| Spell check via Word | Historical | — | — | — |
+| Numbers to words / web search | Historical | Search, yes | — | — |
+| Clipboard history | Historical | ? | — | — |
+| Typing diary | Yes | ? | — | — |
+| Audio cues | Yes | ? | ? | Yes |
+| System indicator | Yes | Yes | Yes | Yes |
+| Vendor advertises an offline edition | — | — | — | Corporate Win separately |
 
-Уточнения из таблицы следует использовать при планировании проверки конкретной сборки. Обобщение возможностей разных редакций в одном столбце не подтверждает их одинаковую реализацию.
+The clarifications from the table should be used when planning to check a particular build. Generalizing the capabilities of different editions in one column does not confirm their equal implementation.
 
-## 7. Практическое применение
+## 7. Practical application
 
-### 7.1. Установка и первичная настройка
+### 7.1. Installation and initial setup
 
-1. Скачать установщик для нужной ОС с сайта производителя или из официального магазина.
-2. Установить приложение, убедиться, что оно запущено в системной области.
-3. Проверить наличие русского и английского системных источников ввода. На Mac отдельно проверить вариант русской раскладки, поскольку пунктуация в разных вариантах может отличаться.
-4. На macOS предоставить требуемый доступ через «Системные настройки → Конфиденциальность и безопасность → Универсальный доступ», следуя подсказкам приложения. Caramba указывает эту процедуру в журнале версий macOS.
-5. Включить автопереключение и выполнить тестовое исправление в простом текстовом редакторе.
-6. Проверить ручную конвертацию, отмену и сочетания в используемых приложениях.
-7. Настроить исключения, автозамены и дополнительные функции согласно своему рабочему процессу.
+1. Download the installer for the desired OS from the manufacturer's website or from the official store.
+2. Install the application, make sure that it is running in the system area.
+3. Check for Russian and English system input sources. On a Mac, check the version of the Russian layout separately, since punctuation in different versions may differ.
+4. On macOS, provide the required access through “System Settings → Privacy & Security → Universal Access”, following the app’s prompts. Caramba specifies this procedure in the macOS version log.
+5. Enable auto-switching and perform a test fix in a simple text editor.
+6. Check for manual conversion, undo and combinations in the applications used.
+7. Customize exceptions, auto-replacements and additional features according to your workflow.
 
-[Скачать Punto](https://yandex.ru/soft/punto/win/), [Punto для Mac](https://yandex.ru/soft/punto/mac/), [Caramba](https://caramba-switcher.com/), [Mac App Store — разрешения](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
+[Download Punto](https://yandex.ru/soft/punto/win/), [Punto for Mac](https://yandex.ru/soft/punto/mac/), [Caramba](https://caramba-switcher.com/), [Mac App Store – Permissions](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12).
 
-### 7.2. Сценарии
+### 7.2. Scripts
 
-| Сценарий | Пользовательская проблема | Подходящая функция |
+| Script | User problem | Suitable function |
 |---|---|---|
-| Двуязычная переписка | Случайная раскладка в начале фразы | Автоматическая конвертация обеих утилит. |
-| Работа с документом | Абзац набран неверными клавишами | Конвертация выделенного текста в поддерживаемой сборке Punto. |
-| Редакционная работа | Ошибочные частицы, регистр, пропуски пробелов | Caramba Pro, автокоррекция и ёфикация. |
-| Поддержка клиентов | Постоянное повторение длинных ответов | Пользовательские автозамены Punto. |
-| Переводчик, аналитик | Термины и собственные имена смешиваются с русским текстом | Списки исключений. |
-| Разработка и администрирование | Код, пути, CLI-команды и системные сочетания | Исключения для IDE и терминалов, ручные операции при необходимости. |
-| Игры | WASD и другие горячие клавиши оказываются похожи на слова | Приостановка автоматической обработки в игре. |
-| Формирование англоязычного представления имени | Требуется запись кириллического текста латиницей | Транслитерация Punto Windows в поддерживаемой сборке. |
-| Потеря текста в редакторе | Нужно восстановить ранее введённый фрагмент | Дневник Punto при заранее включённом и разрешённом хранении. |
-| Контролируемая корпоративная сеть | Требования к отсутствию сетевого модуля | Рассмотрение Corporate Windows и проверка организационных требований. |
+| Bilingual correspondence | Random layout at the beginning of the phrase | Automatic conversion of both utilities |
+| Work on the document | The paragraph is typed with incorrect keys | Convert selected text in a supported Punto build. |
+| Editorial work | Error particles, case, gaps | Caramba Pro, auto-correction and case correction |
+| Customer support | Continuous repetition of long answers | Custom Punto auto-replacements. |
+| Translator, analyst | Terms and proper names are mixed with Russian text | Exclusion lists. |
+| Development and administration | Code, paths, CLI commands and system combinations | Exceptions for IDEs and terminals, manual operations if necessary. |
+| Games | WASD and other hotkeys are similar to words | Suspend automatic processing in the game. |
+| Formation of the English-language representation of the name | Requires the writing of Cyrillic text in Latin | Transliteration of Punto Windows in supported build. |
+| Loss of text in the editor | You need to restore the previously entered fragment | Punto diary with pre-on and authorized storage. |
+| Controlled corporate network | Requirements for the absence of a network module | Review Corporate Windows and verify organizational requirements. |
 
-### 7.3. Диагностика
+### 7.3. Diagnostics
 
-| Симптом | Что проверить |
+| Symptom | Check it out |
 |---|---|
-| Индикатор есть, но слова не исправляются | Состояние автоматики, список исключений, поддерживаемые раскладки, системные разрешения. |
-| Работает в редакторе, но не в браузере | Контекст конкретного поля, особый режим браузера, фокус, профиль исключений. |
-| Перестало работать после ввода пароля на Mac | Статус Secure Input, приложение, удерживающее режим, системный диалог. |
-| Ложные исправления аббревиатур | Добавить исключение, проверить регистр, использовать ручную отмену. |
-| Break отсутствует на ноутбуке | Переназначить команду, если это поддерживается. Для Caramba проверить Double Shift. |
-| Неоднозначные знаки при конвертации | Проверить соответствие конкретных источников ввода, например US и Русский ПК. |
-| Сбой после обновления | Проверить журнал изменений и настройки, проверить последнюю поддерживаемую сборку. |
-| Не работает через RDP | Для Caramba учитывать официально заявленное отсутствие поддержки RDP. |
+| The indicator is there, but the words are not corrected | Automation status, exception list, supported layouts, system permissions. |
+| It works in the editor, but not in the browser | Context of a specific field, special browser mode, focus, exception profile. |
+| Stopped working after entering a password on the Mac | Secure Input status, mode retention application, system dialogue. |
+| False corrections of abbreviations | Add an exception, check the letter case, use manual undo. |
+| Break is missing on the laptop | Reassign the team if it is supported. For Caramba, check out the Double Shift. |
+| Ambiguous signs during conversion | Check the compliance of specific input sources, such as US and Russian PC. |
+| Failure after update | Check the change log and settings, check the latest supported build. |
+| Does not work with RDP | For Caramba to consider the officially stated lack of RDP support. |
 
-## 8. Самостоятельная инженерная модель переключателя
+## 8. Independent engineering model of the switch
 
-Ниже — архитектура приложения аналогичного класса, выведенная из пользовательских сценариев. Она служит основой для технического задания и не описывает подтверждённое внутреннее устройство Punto или Caramba.
+Below is an application architecture of a similar class derived from user scripts. It serves as the basis for the specification and does not describe a confirmed internal device Punto or Caramba.
 
 ```mermaid
 flowchart TD
-  A[Событие клавиатуры] --> B[Контекст активного окна и поля]
-  B --> C{Разрешена обработка?}
-  C -- Нет --> D[Пропустить событие]
-  C -- Да --> E[Хранение текущего токена]
-  E --> F[Проверка горячих клавиш и правил]
-  F --> G[Кандидаты раскладок и языковая оценка]
-  G --> H{Нужно исправление?}
-  H -- Нет --> D
-  H -- Да --> I[Проверка фокуса и корректировка текста]
-  I --> J[Смена источника ввода]
-  J --> K[Обратная связь и возможность отмены]
+  A[Keyboard event] --> B[Active window and field]
+  B --> C{Processing allowed?}
+  C -- No --> D[Pass event through]
+  C -- Yes --> E[Buffer current token]
+  E --> F[Check shortcuts and rules]
+  F --> G[Score layout candidates]
+  G --> H{Correction needed?}
+  H -- No --> D
+  H -- Yes --> I[Verify focus and edit text]
+  I --> J[Switch input source]
+  J --> K[Feedback and undo]
 ```
 
-### 8.1. Модули и обязанности
+### 8.1. Modules and responsibilities
 
-| Модуль | Назначение | Вход → выход |
+| Module | Appointment | Entrance |
 |---|---|---|
-| Адаптер ОС | Наблюдение разрешённых клавиатурных событий, активного приложения и текущего источника. | Событие ОС → нормализованное событие. |
-| Определитель контекста | Выбор политики для приложения, защищённого поля, особого режима. | Идентификатор приложения, окно, доступность → политика. |
-| Токенизатор | Хранение ограниченного контекста слова и границ ввода. | Символы, удаление, перемещение курсора → токен. |
-| Преобразователь раскладок | Построение кандидатов по таблицам/системным отображениям клавиш. | Токен + исходный/целевой источник → строка-кандидат. |
-| Языковая оценка | Оценивание правдоподобия исходного текста и кандидатов. | Токены → оценки и решение. |
-| Правила пользователя | Поддержка исключений, принудительных правил и шаблонов автозамены. | Токен, контекст → разрешение/запрет/подстановка. |
-| Автокоррекция | Контролируемое орфографическое, регистровое и пунктуационное исправление. | Текст → предложение исправления. |
-| Менеджер команд | Ручные сочетания и жесты с различением одиночного и двойного нажатия. | Последовательность событий → команда. |
-| Исполнитель | Безопасное применение исправления в прежнем поле, смена раскладки. | План операции → успешность или отказ. |
-| Отмена | Снимок последней операции для восстановления. | Исходный/новый текст и контекст → обратная операция. |
-| Настройки и интерфейс | Управление функциями, разрешениями, профилями и отображением состояния. | Пользовательский выбор → политика обработки. |
-| Хранилище | Персистентные настройки и исключения, опциональные пользовательские данные. | Типизированные записи → сохранение/чтение. |
-| Обновления | Доставка актуальных моделей и версии приложения с контролем целостности. | Пакет → проверенная версия. |
+| OS adapter | Observation of permitted keyboard events, active application and current source. | A normalized event is a normalized event. |
+| Contextual determinant | Selection of policy for application, protected field, special mode. | Application ID, window, availability → policy. |
+| Tokenizer | Storage of limited word context and input boundaries. | Symbols, deletion, cursor movement → token. |
+| Converter of layouts | Constructing candidates by tables/system key displays. | Token + source/target source → candidate string. |
+| Language assessment | Evaluation of the credibility of the source text and candidates. | Tokens → evaluations and solutions. |
+| User rules | Support for exceptions, coercive rules and auto-replacement templates. | Token, context → permission/prohibition/substitution. |
+| Autocorrection | Controlled spelling, case and punctuation correction. | Text → proposal of correction. |
+| Team manager | Manual combinations and gestures with the distinction of single and double pressing. | The sequence of events → the team. |
+| Executive | Safe application of the correction in the previous field, change of layout. | The plan of the operation means success or failure. |
+| Undo | A snapshot of the last operation to recover. | Original / new text and context → reverse operation. |
+| Settings and interface | Manage functions, permissions, profiles and state display. | User choice is the policy of processing. |
+| Warehouse | Persistent settings and exceptions, optional user data. | Typed records → saving/reading. |
+| Updates | Delivery of current models and application versions with integrity control. | Package → Verified version. |
 
-### 8.2. Алгоритм принятия решения
+### 8.2. Algorithm of decision-making
 
-Возможная реализация языковой модели использует словари, статистику сочетаний символов, словоформы и комбинации этих признаков. Важные параметры — минимальная уверенность кандидата и преимущество над исходным текстом. Конкретный метод должен проверяться на корпусе нормальной двуязычной печати.
+The possible implementation of the language model uses dictionaries, statistics of combinations of symbols, word forms and combinations of these features. Important parameters are the minimum confidence of the candidate and an advantage over the source code. The specific method should be checked on the case of normal bilingual typing.
 
 ```text
 onKey(event):
@@ -305,198 +305,198 @@ onKey(event):
     if replacement succeeded: select new source and store undo record
 ```
 
-Правила должны иметь предсказуемый приоритет: ограничения доступа ОС и запрет обработки контекста имеют высший приоритет; далее ручная команда в разрешённом контексте, режим автоматики, точные пользовательские исключения, явно заданные преобразования, языковые эвристики. Автозамена и автокоррекция могут конфликтовать, поэтому их порядок требуется явно закрепить и проверить.
+Rules should have predictable priority: OS access restrictions and context-processing prohibition are the highest priority; then manual command in permitted context, automation mode, precise user exceptions, explicitly specified transformations, language heuristics. Auto-replacement and auto-correction can conflict, so their order needs to be explicitly fixed and checked.
 
-### 8.3. Модель состояния
+### 8.3. Status model
 
-| Состояние | Автоматика | Ручные команды | Условия перехода |
+| Status | Automation | Manual commands | Transitional conditions |
 |---|---|---|---|
-| Инициализация | Нет | Нет | Получение разрешений, чтение настроек и раскладки. |
-| Активное | Да | Да | Контекст разрешён, программа готова. |
-| Приостановка пользователем | Нет | По настройке | Команда в меню или сочетание. |
-| Исключённое приложение | Нет | По профилю | Смена активного приложения. |
-| Защищённый ввод / нет доступа | Нет | Нет в поле | Ограничение ОС, недостающие разрешения. |
-| Выполнение исправления | Временно подавлена | С обработкой блокировки/очереди | Применение одной операции. |
-| Ошибка совместимости | Нет для текущей операции | По доступности | Фокус изменился или редактор отверг ввод. |
+| Initialization | No | No | Obtaining permissions, reading settings and layouts. |
+| Active | Yes | Yes | Context cleared, program ready. |
+| Suspension by user | No | On setup | The command is on the menu or the combination. |
+| Excluded annex | No | By profile | Change the active application. |
+| Secure input / no access | No | No in the field | Restrictions of OS that are missing permissions. |
+| Implementation of the corrigendum | Temporarily depressed | With lockdown/queue processing | Use of one operation. |
+| Compatibility error | No for an ongoing operation | Available | The focus changed or the editor rejected the input. |
 
-Смена окна или поля, ручное переключение ОС, Undo, навигация курсором, вставка, удаление и отмена должны инвалидировать устаревшие кандидаты. Политика должна применяться повторно при каждом значимом изменении контекста.
+Changing windows or fields, manually switching the OS, Undo, cursor navigation, insertion, deletion and undo should invalidate outdated candidates. The policy should be re-applyed with each significant change in context.
 
-### 8.4. Системная интеграция
+### 8.4. System integration
 
-Для Windows возможная архитектура использует механизмы низкоуровневых клавиатурных событий, идентификацию активного окна, системные источники ввода и разрешённую программную отправку клавиатурных событий. Обязательна проверка разных привилегий процессов и типов текстовых полей.
+For Windows, the possible architecture uses low-level keyboard event mechanisms, active window identification, system input sources, and permitted programmatically sending keyboard events. It is mandatory to check different process privileges and types of text fields.
 
-На macOS возможны события клавиатуры через Quartz Event Services, управление выбранным источником через механизмы Text Input Source и получение информации об активном приложении. Accessibility может дополнять обработку выделенного текста. Необходимо учитывать выдачу и отзыв TCC-разрешений, Secure Input, особенности разных редакторов. Это кандидаты API для собственного проектирования и они не подтверждают API оригинальных утилит.
+On macOS, keyboard events are possible through Quartz Event Services, managing the selected source through Text Input Source mechanisms and obtaining information about the active application. Accessibility can supplement the processing of selected text. It is necessary to take into account the issuance and revocation of TCC permissions, Secure Input, features of different editors. These are API candidates for their own design and they do not confirm the original utility API.
 
-### 8.5. Применение исправления как операции
+### 8.5. Application of a correction as an operation
 
-Операция должна содержать исходный фрагмент, новый фрагмент, прежний и целевой источники, идентификатор поля/контекста и признак успешности. События, создаваемые самой утилитой, исключаются из повторной обработки. При изменении фокуса корректировка отменяется. Если приложение предоставляет безопасное API редактирования, предпочтительно применять его. Возможны эмуляция удаления и ввода либо вставка через буфер, однако для последней нужно учитывать изменение буфера внешним приложением и восстановление прежнего содержимого в доступном объёме. Отмена допустима только пока исходная операция всё ещё относится к текущему редактируемому контексту.
+The operation must contain the original fragment, the new fragment, the previous and target sources, the field/context identifier, and a sign of success. Events created by the utility itself are excluded from reprocessing. When the focus changes, the adjustment is canceled. If the application provides a secure editing API, it is preferable to use it. It is possible to emulate removal and input or insert through a buffer, but for the latter you need to take into account the change of the buffer by an external application and restore the former content in the available volume. Undo is permissible only as long as the original operation still relates to the current editable context.
 
-### 8.6. Модель данных
+### 8.6. Data model
 
-| Сущность | Ключевые поля |
+| The essence | Key fields |
 |---|---|
 | Settings | automaticEnabled, launchAtLogin, enabledLayouts, sounds, indicator, privacyOptions. |
-| Layout | системный идентификатор, язык, вариант раскладки, отображение клавиш. |
-| Hotkey | команда, клавиши, модификаторы, тип жеста, состояние активности. |
-| AppPolicy | bundle ID или путь процесса, необязательный шаблон заголовка, доступные операции. |
-| WordRule | исходное слово/шаблон, тип совпадения, действие, направления, чувствительность к регистру. |
-| Snippet | сокращение, полный текст, триггер, контекст, состояние активности. |
-| Correction | оригинал, кандидат, тип операции, источники ввода, контекст, время в пределах сессии. |
-| LexiconVersion | язык, идентификатор версии, время обновления, контроль целостности. |
-| OptionalJournalEntry | локальная дата, разрешённый контекст, текст, политика срока хранения. |
+| Layout | system identifier, language, layout option, key display. |
+| Hotkey | command, keys, modifiers, type of gesture, state of activity. |
+| AppPolicy | bundle ID or process path, optional title template, available operations. |
+| WordRule | source word / pattern, type of coincidence, action, directions, case sensitivity. |
+| Snippet | abbreviation, full text, trigger, context, state of activity. |
+| Correction | Original, candidate, type of operation, input sources, context, time within the session. |
+| LexiconVersion | Language, version ID, update time, integrity control. |
+| OptionalJournalEntry | local date, permitted context, text, retention policy. |
 
-Эти сущности описывают проектные интерфейсы данных. Перенос настроек между версиями должен учитывать миграции, неизвестные поля и резервирование. Сами рабочие тексты и история операций по умолчанию не требуют постоянного хранения для базового переключения.
+These entities describe design data interfaces. Transfer of settings between versions should take into account migrations, unknown fields and redundancy. The default work texts and transaction history themselves do not require permanent storage for basic switching.
 
-## 9. Единая функциональная спецификация
+## 9. Single functional specification
 
-Требования ниже описывают полную совокупность возможных функций двух исследованных продуктов. При разработке самостоятельного решения их можно реализовывать независимо по приоритету.
+The requirements below describe the complete set of possible functions of the two products studied. When developing an independent solution, they can be implemented independently by priority.
 
-| ID | Возможность | Проверяемый критерий |
+| ID | Opportunity | Verified criterion |
 |---|---|---|
-| F01 | Фоновый режим | Утилита запускается, показывает статус, позволяет завершить работу. |
-| F02 | Управление автозапуском | Пользователь включает и выключает запуск при входе в систему. |
-| F03 | Определение раскладки | Отображается корректный системный источник ввода. |
-| F04 | Преобразование RU ↔ EN | Текст преобразуется по точной паре настроенных раскладок. |
-| F05 | Автоматическая конвертация | Ошибочно набранное однозначное слово преобразуется, дальнейший ввод идёт в целевом источнике. |
-| F06 | Контроль уверенности | При неоднозначном намерении пользователя сохраняется первоначальный текст. |
-| F07 | Ручное исправление | Команда преобразует текущий или последний подтверждённый токен. |
-| F08 | Ручная смена раскладки | Команда меняет системный источник ввода без редактирования текста. |
-| F09 | Отмена | Последняя корректировка обращается, если совпадает контекст. |
-| F10 | Выделенный текст | Команда конвертирует только выбранный диапазон. |
-| F11 | Горячие клавиши | Команды назначаются, выключаются и проверяются на конфликт. |
-| F12 | Single/Double Shift | Самостоятельные жесты различаются и не ломают ввод символов с Shift. |
-| F13 | Глобальное отключение | Отключает автоматические операции до явного включения. |
-| F14 | Исключение приложения | Политика действует при получении фокуса соответствующим приложением. |
-| F15 | Исключение слова | Сохранённое правило предотвращает указанное ложное исправление. |
-| F16 | Правила переключения | Ручные условия имеют задокументированное действие. |
-| F17 | Сниппеты | Полный текст вставляется по точному триггеру, доступны создание, редактирование и удаление. |
-| F18 | Коррекция регистра | Известные ошибочные шаблоны регистра исправляются обратимой операцией. |
-| F19 | Автокоррекция | Поддерживаемые моделью опечатки исправляются с возможностью отключения. |
-| F20 | Ёфикация | Известные формы с ё преобразуются с учётом пользовательских исключений. |
-| F21 | Пунктуация | Корректируются известные ошибки знаков с контролем контекста. |
-| F22 | Транслитерация | Явная команда преобразует выделенный или скопированный текст по выбранной таблице. |
-| F23 | Буфер обмена | Явная команда обрабатывает текст буфера и возвращает результат. |
-| F24 | Управление историей буфера | При включённой функции пользователь видит, вставляет и удаляет собственные записи. |
-| F25 | Дневник ввода | При разрешённой функции доступны просмотр, поиск, срок хранения и очистка. |
-| F26 | Индикация | Различимы раскладка, пауза, исключение и потеря разрешений. |
-| F27 | Звуки | По настройке проигрываются звуки определённых действий. |
-| F28 | Обработка защищённых полей | При ограничении доступа ОС прекращаются автоматические и ручные вмешательства в поле. |
-| F29 | Обновление модели | Проверенный пакет правил устанавливается без потери настроек и исключений. |
-| F30 | Автономный режим | Базовая конвертация доступна с локальными языковыми ресурсами. |
-| F31 | Совместимость с несколькими раскладками | Неизвестный или запрещённый источник остаётся без автоматической конвертации. |
-| F32 | Конфликт редакторов | При изменении фокуса, диапазона или недоступном API операция безопасно прекращается. |
-| F33 | Текстовые утилиты | Явные команды изменения регистра, чисел в слова, поиска или проверки орфографии выполняются в поддерживаемой среде. |
-| F34 | Конфигурация данных | Пользователь может управлять применяемыми исключениями и настройками, включая удаление. |
+| F01 | Background | The utility is launched, shows the status, allows you to complete the work. |
+| F02 | Auto-start control | The user switches on and off the start when logging in. |
+| F03 | Definition of layout | The correct system input source is displayed. |
+| F04 | Transformation RU EN | The text is converted by an exact pair of configured layouts. |
+| F05 | Automatic conversion | The wrongly typed word is converted, further input goes to the target source. |
+| F06 | Controlling confidence | If the user’s intention is ambiguous, the original text is retained. |
+| F07 | Manual correction | The team converts the current or last confirmed token. |
+| F08 | Manual change of layout | The command changes the system input source without editing the text. |
+| F09 | Undo | The last adjustment is applied if the context coincides. |
+| F10 | Highlighted text | The command converts only the selected range. |
+| F11 | Shortcuts | Teams are assigned, turned off and checked for conflict. |
+| F12 | Single/Double Shift | Self-guests vary and do not break the characters input from Shift. |
+| F13 | Global shutdown | Disables automatic operations until explicitly enabled. |
+| F14 | Deletion of the application | The policy applies when receiving the focus of the relevant application. |
+| F15 | Deletion of the word | The saved rule prevents this false correction. |
+| F16 | Switching rules | Manual conditions have documented action. |
+| F17 | snippets | The full text is inserted by exact trigger, creation, editing and deletion are available. |
+| F18 | Correction of the letter case | Known erroneous register patterns are corrected by a reversible operation. |
+| F19 | Autocorrection | The model-supported typos are corrected with the possibility of turning off. |
+| F20 | Ephification | Known forms are converted with user exceptions. |
+| F21 | Punctuation | Correct known errors of signs with context control. |
+| F22 | Transliteration | The explicit command converts the selected or copied text from the selected table. |
+| F23 | Exchange buffer | The explicit command processes the buffer text and returns the result. |
+| F24 | Management of buffer history | When the function is enabled, the user sees, pastes and deletes his own records. |
+| F25 | Entering journal | With the allowed function, viewing, search, shelf life and cleaning are available. |
+| F26 | Indication | Distinguished layout, pause, exclusion and loss of permissions. |
+| F27 | Sounds | The sounds of certain actions are played. |
+| F28 | Treatment of protected fields | When the OS access is restricted, automatic and manual interventions in the field are stopped. |
+| F29 | Updating the model | The tested rule package is installed without loss of settings and exceptions. |
+| F30 | Autonomous regime | Basic conversion is available with local language resources. |
+| F31 | Compatibility with multiple layouts | An unknown or prohibited source is left without automatic conversion. |
+| F32 | Conflict of editors | If you change focus, range or unavailable API, the operation is safely terminated. |
+| F33 | Text utilities | Explicit commands to change case, numbers into words, search or spell check are executed in a supported environment. |
+| F34 | Data configuration | The user can manage applicable exceptions and settings, including deletion. |
 
-## 10. Нефункциональные требования к самостоятельной реализации
+## 10. Non-functional requirements for self-implementation
 
-- **Быстродействие.** Ввод с клавиатуры должен оставаться отзывчивым. Цели для первоначальной проверки — обработка большинства событий в пределах нескольких миллисекунд, исправление после принятия решения без заметной задержки. Конкретные бюджеты устанавливаются по измерениям на целевых ОС.
-- **Надёжность.** При ошибке распознавания важнее сохранить возможность ввода и отката; сбой утилиты не должен оставлять клавиатуру заблокированной.
-- **Целостность текста.** Не терять пробелы, соседние символы, выделение и исходный фрагмент при частично выполненной операции.
-- **Приватность.** Для базовой обработки достаточно ограниченного контекста текущего ввода. Более долговременное хранение текста требуется только явно выбранным функциям, с отдельным управлением сроком хранения и удалением.
-- **Офлайн.** Для проекта аналогичного класса базовое распознавание должно быть возможно без живого запроса к сети, если используется локальная модель.
-- **Совместимость.** Тестировать простые редакторы, офисные приложения, браузеры, Electron, терминалы, Unicode, нестандартные раскладки и ограничения ОС.
-- **Наблюдаемость.** Диагностировать причины пропуска и ошибки операций без обязательного сохранения содержимого набранных слов.
-- **Доступность.** Управление через меню и горячие клавиши, читаемая индикация состояния и поддержка системных тем.
+- **Speed.** The input from the keyboard should remain responsive. The purpose of the initial check is to process most events within a few milliseconds, fixing them after making a decision without noticeable delay. Specific budgets are set by measurements on target OSes.
+- **Reliability.** In case of recognition error, it is more important to keep the possibility of input and rollback; a failure of the utility should not leave the keyboard locked.
+- **Integrity of text.** Do not lose spaces, neighboring symbols, selection and the original fragment during a partially performed operation.
+- **Privacy.** For basic processing, the limited context of current input is sufficient. Longer text storage is only required for explicitly selected functions, with separate shelf life management and deletion.
+- **Offline.** For a project of the same class, basic recognition should be possible without a live network request if a local model is used.
+- **Compatibility.** Test simple editors, office applications, browsers, Electron, terminals, Unicode, non-standard layouts and OS limitations.
+- **Observation.** Diagnose the causes of omission and error operations without necessarily saving the contents of typed words.
+- **Availability.** Control via menus and hotkeys, readable status indication and support for system themes.
 
-## 11. План функционального тестирования
+## 11. Functional testing plan
 
-Тесты — предлагаемые сценарии для проверки исходных приложений и будущей реализации. Статус всех тестов в настоящем исследовании — не выполнены на бинарных версиях.
+Tests are proposed scenarios for testing the original applications and future implementation. The status of all tests in this study is not performed on binary versions.
 
-| ID | Предусловие / ввод | Критерий успешности |
+| ID | Precondition/entry | Criteria for success |
 |---|---|---|
-| T01 | US; `vjcrdf` | Исправление на `москва`, дальнейший ввод в RU. |
-| T02 | RU; `цщкл` | Исправление на `work`, дальнейший ввод в EN. |
-| T03 | RU; `добрый день` | Отсутствие ненужной конвертации. |
-| T04 | EN; `hello world` | Отсутствие ненужной конвертации. |
-| T05 | Неоднозначный токен, например `on` | Без уверенного основания текст сохраняется. |
-| T06 | Автоматическое исправление → Undo switcher | Восстановление исходного текста и раскладки. |
-| T07 | Выделить `vjcrdf` среди другого текста | Изменяется выбранный диапазон при наличии функции. |
-| T08 | Выделение со знаками, переносами, эмодзи | Нецелевые символы сохраняются, результат лежит в том же диапазоне. |
-| T09 | Одиночный Shift | Выполняется только действие Single Shift при включённой функции. |
-| T10 | Двойной Shift | Выполняется действие Double Shift без побочных переключений. |
-| T11 | Shift + буква | Получается заглавная буква, жест не запускается. |
-| T12 | Shift + сочетание IDE | Системное/прикладное сочетание сохраняет действие. |
-| T13 | Установить исключение для IDE; ввести код | Автоматика не меняет код. |
-| T14 | Вернуться из IDE в редактор | Автоматика восстанавливается по политике редактора. |
-| T15 | Добавить, затем удалить исключение слова | После каждого действия фактическая политика соответствует настройке. |
-| T16 | Добавить односимвольное или запрещённое исключение в Caramba Pro | Интерфейс корректно отражает документированное ограничение. |
-| T17 | Создать сниппет; ввести сокращение с триггером | Раскрывается полная строка. |
-| T18 | Сниппет как часть другого слова | Замена соответствует заданным границам и триггеру. |
-| T19 | Ввести `ДОбрый` | Корректный регистр в поддерживаемой модели, доступен откат. |
-| T20 | Проверить `гдето` и `когдаже` | Записывается фактический результат коррекции частиц. |
-| T21 | Проверить форму с ё и исключение фамилии | Ёфикация и пользовательское ограничение работают согласно модели. |
-| T22 | Нажать Tab после неполного слова | Нет непредусмотренной подстановки в следующем поле. |
-| T23 | Переместить курсор внутрь слова | Нет исправления устаревшего буфера последнего слова. |
-| T24 | Backspace, выделение и ручная замена | Отслеживание контекста не повреждает текст. |
-| T25 | Быстро сменить активное окно во время исправления | Операция не переходит в новое окно. |
-| T26 | Защищённое поле с тестовой строкой | Утилита соблюдает ограничения ОС; тестовую строку не сохраняют в диагностике. |
-| T27 | Отключить разрешение Accessibility на Mac | Программа корректно информирует о недоступности обработки. |
-| T28 | Включить третью раскладку | Обработка следует политике разрешённых источников. |
-| T29 | Запустить без доступа к сети | Проверяется доступность локальной конвертации и корректность ошибок лицензии/обновления. |
-| T30 | Перезапустить приложение и ОС | Настройки, исключения и автозапуск соответствуют сохранённым. |
-| T31 | Запустить Windows-приложение с другим уровнем привилегий | Фиксируется доступность операций, без обхода ограничений. |
-| T32 | Смешать RU/EN в одной фразе | Правильные фрагменты не перезаписываются автоматически. |
-| T33 | Обработать текст из буфера | Результат и политика истории соответствуют выбранной операции. |
-| T34 | Включить и выключить дневник, очистить записи | Хранение разрешённых тестовых фрагментов соответствует настройке, очистка выполняется. |
-| T35 | Повторный набор ошибочно исправленного слова в Caramba macOS Pro после 2026.09.22 | Автоматическое добавление исключения отсутствует согласно журналу версии, ручное добавление доступно. |
-| T36 | Интенсивный набор 1000+ символов, в том числе автоповтор | Измерить задержки, пропуски, дубли, ложные переключения. |
+| T01 | US; `vjcrdf` | Correction to `москва`, further introduction to RU. |
+| T02 | RU; `цщкл` | Correction to `work`, further introduction to EN. |
+| T03 | RU; `добрый день` | Absence of unnecessary conversion. |
+| T04 | EN; `hello world` | Absence of unnecessary conversion. |
+| T05 | Ambiguous tokens, for example `on` | The text is retained without a solid basis. |
+| T06 | Automatic fix: Undo switcher | Restoration of the source text and layout. |
+| T07 | Highlight `vjcrdf` elsewhere | The selected range is changed when the function is present. |
+| T08 | Selection with signs, transfers, emojis | Non-target symbols are saved, the result is in the same range. |
+| T09 | Single Shift | Only the Single Shift action is performed when the function is enabled. |
+| T10 | Double Shift | Double Shift is performed without side switching. |
+| T11 | Shift + letter | It turns out a capital letter, the gesture does not start. |
+| T12 | Shift + IDE combination | The system/application combination retains the effect. |
+| T13 | Set an exception for the IDE; enter the code | Automation doesn't change the code. |
+| T14 | Return from IDE to Editor | Automation is restored according to the policy of the editor. |
+| T15 | Add, then delete the word exception | After each action, the actual policy matches the setting. |
+| T16 | Add a one-character or prohibited exception to Caramba Pro | The interface correctly reflects the documented limitation. |
+| T17 | Create a snippet; introduce a reduction with a trigger | The full line opens. |
+| T18 | Snippet as part of another word | The replacement corresponds to the given boundaries and trigger. |
+| T19 | Enter `ДОбрый` | Correct register in the supported model, rollback is available. |
+| T20 | Check it out `гдето` and `когдаже` | The actual result of particle correction is recorded. |
+| T21 | Check the form with e and exclude the surname | Equation and user restriction work according to the model. |
+| T22 | Tap Tab after an incomplete word | There is no unintended substitution in the next field. |
+| T23 | Move the cursor inside the word | There is no fix for the outdated last word buffer. |
+| T24 | Backspace, selection and manual replacement | Tracking the context does not damage the text. |
+| T25 | Quickly change the active window during correction | The operation does not go into a new window. |
+| T26 | Protected field with test line | The utility complies with the limitations of the OS; the test line is not saved in the diagnosis. |
+| T27 | Disable Accessibility on Mac | The program correctly informs about the inaccessibility of processing. |
+| T28 | Insert the third layout | Processing follows the Authorized Sources Policy. |
+| T29 | Run without network access | The availability of local conversion and correctness of license/update errors are checked. |
+| T30 | Restart the application and OS | Settings, exclusions and autostart correspond to saved ones. |
+| T31 | Run a Windows application with a different privilege level | The availability of operations is recorded, without circumventing restrictions. |
+| T32 | Mix RU/EN in one sentence | Correct fragments are not overwritten automatically. |
+| T33 | Process the buffer text | The outcome and policy of the story correspond to the chosen operation. |
+| T34 | Turn on and off the diary, clear the records | Storage of the allowed test fragments corresponds to the setting, cleaning is performed. |
+| T35 | Re-setting the wrongly corrected word in Caramba macOS Pro after 2026.09.22 | There is no automatic exception addition according to the log version, manual addition is available. |
+| T36 | Intensive 1000+ character set, including auto-repeat | Measure delays, omissions, doubles, false switches. |
 
-### 11.1. Метрики оценки
+### 11.1. Metrics of evaluation
 
-| Метрика | Как измерять |
+| Metrica | How to measure |
 |---|---|
-| Точность автоматических исправлений | Корректные преобразования / все автоматические преобразования. |
-| Полнота обнаружения неверной раскладки | Правильно исправленные ошибки / все введённые ошибки раскладки. |
-| Частота ложных срабатываний | Ошибочные преобразования / количество корректных токенов. |
-| Задержка реакции | Время от события, достаточного для принятия решения, до окончания замены; медиана и p95. |
-| Сохранность текста | Доля операций, в которых результат не потерял незатронутые символы. |
-| Успех отмены | Число корректно обращённых операций / все допустимые попытки отмены. |
-| Совместимость | Доля успешно пройденных сценариев по редакторам, платформам и раскладкам. |
-| Эффект на рабочее время | Разница времени выполнения одного и того же двуязычного задания при включённой и отключённой утилите. |
+| Accuracy of automatic corrections | Correct transformations / all automatic transformations. |
+| Completeness of incorrect layout detection | Corrected errors / all inserted layout errors. |
+| Frequency of false positives | Error conversions / number of correct tokens. |
+| Delayed reaction | Time from the event sufficient to make a decision until the end of the replacement; median and p95. |
+| Preservation of text | Proportion of operations in which the result has not lost unaffected characters. |
+| Cancel success | Number of correct transactions / all permissible undo attempts. |
+| Compatibility | Share of successfully completed scripts for editors, platforms and layouts. |
+| The effect on working hours | Difference in the time of execution of the same bilingual task when the utility is turned on and off. |
 
-Метрики следует измерять на одинаковых корпусах и приложениях для сравнимости. Маркетинговое заявление Caramba об экономии времени требует независимого замера для конкретного пользователя или организации.
+Metrics should be measured on identical enclosures and applications for comparability. Caramba’s time-saving marketing statement requires independent measurement for a specific user or organization.
 
-## 12. Приоритеты функционального покрытия для аналогичной утилиты
+## 12. Priorities of functional coverage for a similar utility
 
-| Этап | Функции | Результат |
+| Phase | Functions | Result |
 |---|---|---|
-| Базовый | F01–F09, F11, F13–F16, F26, F28, F31–F32 | Полноценная управляемая двуязычная коррекция. |
-| Расширенный | F02, F10, F12, F17–F21, F27, F29–F30, F34 | Удобство ежедневной работы, контекст и качество текста. |
-| Дополнительные инструменты | F22–F25, F33 | Транслитерация, буфер, история и другие текстовые команды. |
+| Basic | F01–F09, F11, F13–F16, F26, F28, F31–F32 | Completely controlled bilingual correction. |
+| Expanded | F02, F10, F12, F17–F21, F27, F29–F30, F34 | Convenience of daily work, context and text quality. |
+| Additional tools | F22–F25, F33 | Transliteration, buffer, history and other text commands. |
 
-Функции зависят друг от друга. Ручная конвертация и надёжное применение операции составляют основу для автоматического режимa. Механизм отмены, определение контекста и соблюдение системных ограничений должны быть проверены одновременно с появлением автоматики.
+Functions depend on each other. Manual conversion and reliable application of the operation form the basis for automatic mode. The undo mechanism, context definition, and compliance with system constraints must be checked at the same time as automation is introduced.
 
-## 13. Выводы исследования
+## 13. Findings of the study
 
-Punto Switcher объединяет управление языком с набором инструментов обработки текста, наиболее подробно задокументированным для Windows. Его характерные возможности — настраиваемые сочетания, правила, программные исключения, автозамена, преобразование выделения и дополнительные операции с буфером и дневником.
+Punto Switcher combines language management with a set of word processing tools, most documented in detail for Windows. Its characteristic features are customizable combinations, rules, software exceptions, auto-replacement, selection conversion and additional operations with a buffer and diary.
 
-Caramba Switcher выделяется автоматической оценкой ввода, жестами Shift и развитием автокоррекции. Pro добавляет пользовательское управление исключениями, исправление ошибок и ёфикацию. Classic и Corporate представляют отдельные варианты распространения и эксплуатации. Актуальный механизм исключений требует учёта изменений сентября 2026 года в macOS Pro.
+The Caramba Switcher stands out for automatic input assessment, Shift gestures and the development of autocorrection. Pro adds custom exception management, error correction, and refixing. Classic and Corporate present separate distribution and exploitation options. The current exception mechanism requires taking into account the September 2026 changes in macOS Pro.
 
-Общая техническая задача обоих продуктов — определить намерение пользователя в текущем контексте и аккуратно применить изменение текста и источника ввода, сохранив возможность контроля и отмены. Структурированная функциональная матрица выше позволяет использовать исследование как базу требований, а тестовые сценарии — для будущего сравнения фактического поведения.
+The overall technical objective of both products is to determine the user’s intent in the current context and carefully apply text and input source changes, while retaining control and undoability. The structured functional matrix above allows the study to be used as a requirement base, and test scenarios for future comparison of actual behavior.
 
-## 14. Реестр источников
+## 14. Sources
 
-### Первоисточники
+### Primary sources
 
-1. [Яндекс — Punto Switcher для Windows](https://yandex.ru/soft/punto/win/)
-2. [Яндекс — Punto Switcher для Mac](https://yandex.ru/soft/punto/mac/)
-3. [Яндекс — журнал Punto 4.4](https://yandex.ru/project/set/punto/release/win/0)
-4. [Яндекс — журнал Punto 2.1](https://yandex.ru/project/set/punto/release/mac/0)
-5. [Яндекс — выпуск Punto 3.0](https://yandex.ru/company/news/2008-0909)
-6. [Яндекс — запуск версии Mac OS X](https://yandex.ru/company/news/2009-0702)
-7. [Caramba Switcher — функциональность и редакции](https://caramba-switcher.com/)
-8. [Caramba Switcher — обновления Classic Windows](https://caramba-switcher.com/update/)
-9. [Caramba Switcher — коррекция текста, примеры разработчика](https://caramba-switcher.com/blog/macos-typing-corrections/)
-10. [Caramba Switcher — Secure Input в macOS](https://caramba-switcher.com/help/secure-input/)
-11. [Caramba Switcher — информация об организациях и поддержке](https://caramba-switcher.com/contact/)
-12. [Mac App Store — Caramba Switcher Pro, совместимость и история версий](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12)
+1. [Yandex – Punto Switcher for Windows](https://yandex.ru/soft/punto/win/)
+2. [Yandex - Punto Switcher for Mac](https://yandex.ru/soft/punto/mac/)
+3. [Yandex - Punto 4.4 magazine](https://yandex.ru/project/set/punto/release/win/0)
+4. [Yandex - Punto 2.1 magazine](https://yandex.ru/project/set/punto/release/mac/0)
+5. [Yandex - release of Punto 3.0](https://yandex.ru/company/news/2008-0909)
+6. [Yandex – launch of Mac OS X version](https://yandex.ru/company/news/2009-0702)
+7. [Caramba Switcher – functionality and editorial board](https://caramba-switcher.com/)
+8. [Caramba Switcher - Classic Windows Update](https://caramba-switcher.com/update/)
+9. [Caramba Switcher - text correction, examples of the developer](https://caramba-switcher.com/blog/macos-typing-corrections/)
+10. [Caramba Switcher – Secure Input in macOS](https://caramba-switcher.com/help/secure-input/)
+11. [Caramba Switcher – information about organizations and support](https://caramba-switcher.com/contact/)
+12. [Mac App Store – Caramba Switcher Pro, compatibility and version history](https://apps.apple.com/ru/app/caramba-switcher-pro/id1565826179?mt=12)
 
-### Дополнительные исторические и прикладные источники
+### Additional historical and applied sources
 
-13. [Puntos.ru — настройки Punto Switcher](https://puntos.ru/news/6-nastrojki-programmy-punto-switcher.html) — неофициальный сайт.
-14. [Vellisa — Punto Switcher, горячие клавиши и инструменты](https://vellisa.ru/punto-switcher) — руководство исторической Windows-версии.
-15. [НастройВсё — настройки и дневник](https://nastroyvse.ru/programs/review/kak-nastroit-punto-switcher.html) — историческое руководство.
-16. [Bestfree — правила, сниппеты и дневник](https://www.bestfree.ru/soft/sys/keyboardswitcher.php) — стороннее руководство.
-17. [MANGO OFFICE — совместимость и исключения Punto](https://docs.mango-office.ru/ru/3_produkty-i-prilozheniya/3_kontakt-tsentr/24_prilozhenie_7_vzaimodeystvie.html) — документация стороннего интегрируемого продукта.
-18. [Public-PC — настройки Punto](https://public-pc.com/punto-switcher-chto-eto-za-programma/) — исторический обзор.
+13. [Puntos.ru - settings Punto Switcher](https://puntos.ru/news/6-nastrojki-programmy-punto-switcher.html) - an unofficial website.
+14. [Vellisa – Punto Switcher, hotkeys and tools](https://vellisa.ru/punto-switcher) The historical Windows version guide.
+15. [Setup Everything - settings and diary](https://nastroyvse.ru/programs/review/kak-nastroit-punto-switcher.html) - historical guide.
+16. [Bestfree – Rules, Snippets and Diary](https://www.bestfree.ru/soft/sys/keyboardswitcher.php) - third-party guide.
+17. [MANGO OFFICE – Punto Compatibility and Exclusions](https://docs.mango-office.ru/ru/3_produkty-i-prilozheniya/3_kontakt-tsentr/24_prilozhenie_7_vzaimodeystvie.html) Documentation of the third-party integrable product.
+18. [Public-PC - Punto settings](https://public-pc.com/punto-switcher-chto-eto-za-programma/) - historical review.

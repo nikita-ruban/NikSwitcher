@@ -1,116 +1,118 @@
-# NikSwitcher 0.1 — план системного прототипа
+# NikSwitcher 0.1 – System Prototype Plan
 
-**Статус:** согласованный первый этап разработки.
+> Historical design document. See the [README](README.md) for implemented features and current limitations.
 
-**Платформа:** Apple Silicon, macOS, нативная сборка arm64.
+**Status:** The agreed first stage of development.
 
-**Целевая версия продукта:** [NikSwitcher 1.0](PRODUCT_SPEC.md), [техническая архитектура](TECHNICAL_PLAN.md).
+**Platform:** Apple Silicon, macOS, native build arm64.
 
-## 1. Цель
+**Target version of the product:** [NikSwitcher 1.0](PRODUCT_SPEC.md), [technical architecture](TECHNICAL_PLAN.md).
 
-Доказать, что NikSwitcher может надёжно преобразовать слово из неправильной раскладки в правильную непосредственно в активном приложении, затем переключить системный источник и при необходимости отменить операцию.
+## 1. Purpose
 
-Контрольный пример: пользователь в английской раскладке печатает `ghbdtn`, дважды коротко нажимает Shift, получает `привет` и продолжает ввод по-русски. Повторный двойной Shift сразу после исправления возвращает исходный текст и английскую раскладку, если контекст не изменился.
+Verify that a keyboard shortcut can correct the last word in the focused editor, switch the active input source and reverse both changes immediately.
 
-Механизм должен преобразовывать реальные слова и произвольные поддерживаемые последовательности физических клавиш. Пример `ghbdtn` служит проверкой, а таблица соответствия клавиш обеспечивается системным источником.
+With English active, type `ghbdtn` and tap Shift twice. The word should become `привет` and the input source should switch to Russian. Repeat the gesture without moving the test Macet to restore the original text and English layout.
 
-## 2. Границы прототипа
+Use the system keyboard maps for all supported physical sequences. The example is a test case.
 
-| Включено | Отложено |
+## 2. Boundaries of the prototype
+
+| Included | Delayed |
 |---|---|
-| EN и RU, оба направления | UK и CS (0.3 и 0.4) |
-| Ручная конвертация текущего или последнего подтверждённого слова | Автоматическое распознавание (0.2) |
-| Немедленная отмена последней ручной операции | История ввода |
-| Double Shift без задержки обычных клавиш | Single Shift |
-| Минимальная строка меню, состояние доступа, выход | Полное окно настроек, исключения и автозапуск (0.5) |
-| Проверка контекста и безопасный отказ | Сложные языковые модели |
-| Полная локальная работа | Телеметрия и сетевой сервер (не входят в 1.0) |
+| EN and RU, both directions | UK and CS (0.3 and 0.4) |
+| Manual conversion of current or last confirmed word | Automatic recognition (0.2) |
+| Immediate undo of the last manual operation | Entry history |
+| Double Shift without delaying the usual keys | Single Shift |
+| Minimum menu bar, access status, output | Full Settings, Exclusions and Auto-Start window (0.5) |
+| Context Checking and Safe Failure | Complex language models |
+| Complete local work | Telemetry and Network Server (not included in 1.0) |
 
-## 3. Системные компоненты
+## 3. System components
 
-| Компонент | Задача |
+| Component | Responsibility |
 |---|---|
-| `NikSwitcherApp` | SwiftUI MenuBarExtra, код источника, статус разрешений, выход. |
-| `PermissionService` | Проверка требуемых системных разрешений, реакция на отзыв и Secure Input. |
-| `KeyboardEventTap` | Получение доступных событий клавиш и модификаторов; callback не задерживает обычный ввод. |
-| `LayoutService` | Получение текущего и двух настроенных системных источников, перевод физических клавиш через `UCKeyTranslate`, проверяемое переключение. |
-| `InputCore` | Ограниченный буфер текущего токена, его инвалидация, состояние Double Shift, создание плана преобразования. |
-| `ContextMonitor` | Идентификация приложения и поля ввода, изменение фокуса, признаки защищённого ввода. |
-| `CorrectionExecutor` | Backspace + Unicode при подтверждённом контексте, обновление и проверка источника. |
-| `UndoRecord` | Кратковременная информация об успешно завершённой операции для восстановления. |
+| `NikSwitcherApp` | SwiftUI MenuBarExtra, layout code, permission status, Quit command. |
+| `PermissionService` | Verification of required system permissions, response to recall and Secure Input. |
+| `KeyboardEventTap` | Obtaining available key events and modifiers; callback does not delay normal input. |
+| `LayoutService` | Receiving the current and two configured system sources, translating physical keys through `UCKeyTranslate`, verifiable switching. |
+| `InputCore` | Limited buffer of the current token, its invalidation, Double Shift status, creation of a conversion plan. |
+| `ContextMonitor` | Identification of the application and input field, change of focus, signs of protected input. |
+| `CorrectionExecutor` | Backspace + Unicode in Confirmed Context, Update and Verify the Source. |
+| `UndoRecord` | Brief information about the successfully completed recovery operation. |
 
-Прототип можно реализовать обычным Xcode target и небольшим чистым Swift-модулем с тестами. Остальная структура проекта наращивается по мере реализации следующих версий.
+Use one Xcode target and a small, testable Swift module.
 
-## 4. Алгоритм ручной операции
+## 4. Manual operation algorithm
 
-1. Пользователь печатает слово. NikSwitcher временно хранит только необходимые физические нажатия и фактически получившийся токен в пределах текущего контекста.
-2. Жест Double Shift определяется после двух коротких самостоятельных нажатий. Одиночный Shift, Shift + символ, автоповтор и системные сочетания сохраняют обычное поведение.
-3. Если существует свежий подтверждённый `UndoRecord` в том же контексте, команда применяет отмену. В противном случае формируется преобразование в другую из двух поддерживаемых раскладок.
-4. Системный переводчик воспроизводит физические нажатия в целевом источнике, сохраняя регистр. Если буфер потерян, при явной ручной команде допускается ограниченное чтение проверенного или явно выделенного слова и однозначное восстановление соответствий из системных раскладок. При неподдержанном источнике, неоконченной композиции или невозможности подтвердить целостность слова операция отменяется.
-5. Проверяется исходный токен, текущий фокус и отсутствие нового ввода, изменяющего позицию курсора. Для защищённого либо неясного поля преобразование не выполняется.
-6. Исполнитель проверяет метод Backspace + Unicode. В простом случае удаляется только подтверждённое слово и вводится целевой текст. Если слово уже завершено пробелом, обработка учитывает точный ранее доставленный разделитель и сохраняет его; для 0.1 это разрешено только при проверенном поведении поля.
-7. Переключается системный источник, результат проверяется. При успехе сохраняется временная запись для немедленной отмены.
-8. При изменении фокуса или неопределённом результате синтетические действия прекращаются. Если замена уже выполнена, обратная операция допустима только при подтверждённом изменённом диапазоне.
+1. The user is typing the word. NikSwitcher temporarily stores only the necessary physical keystrokes and the actually obtained token within the current context.
+2. The Double Shift gesture is determined after two short self-clicks. Single Shift, Shift + symbol, auto-repeat and system combinations retain normal behavior.
+3. If there is a fresh confirmed `UndoRecord` In the same context, the team applies undo. Otherwise, the conversion is formed into the other of the two supported layouts.
+4. The system translator reproduces physical keystrokes in the target source, saving the letter case. If the buffer is lost, with an explicit manual command, limited reading of the verified or explicitly highlighted word and unambiguous matching from system layouts are allowed. In case of unsupported source, unfinished composition or inability to confirm the integrity of the word, the operation is canceled.
+5. The original token, the current focus and the absence of a new input changing the position of the cursor are checked. For a protected or unclear field, the conversion is not performed.
+6. This method is used by Backspace + Unicode. In a simple case, only the confirmed word is deleted and the target text is entered. If the word is already completed with a space, processing takes into account the exact previously delivered separator and stores it; for 0.1 this is allowed only with the verified behavior of the field.
+7. The system source is switched, the result is checked. If successful, a temporary entry is retained for immediate undo.
+8. When the focus changes or the result is uncertain, the synthetic action stops. If the replacement has already been performed, the reverse operation is permissible only with a confirmed changed range.
 
-Исполнитель Backspace + Unicode — проверяемая первая стратегия. AX используется для проверки контекста и при необходимости исследуется как альтернативный способ редактирования конкретного поля. Если корректность редактора доказать не удаётся, прототип не вмешивается в него. Автоматический режим появится в 0.2, где разделитель сначала должен проходить штатно.
+Backspace + Unicode is a testable first strategy. AX is used for context checking and, if necessary, is explored as an alternative way to edit a specific field. If the correctness of the editor cannot be proved, the prototype does not interfere with it. The automatic mode will appear in 0.2, where the separator must first pass normally.
 
-## 5. Горячая клавиша
+## 5. Shortcut
 
-- Выбираемая в меню клавиша исправления и немедленной отмены: Double Shift (по умолчанию), F12, F18, Ctrl + Shift + Space, Ctrl + Shift + F12. Настройка хранится локально. При выборе отдельной клавиши или сочетания системный наблюдатель перехватывает только выбранную комбинацию.
-- Предлагаемое окно для второго короткого нажатия — 250 мс.
-- Обычный Shift проходит в систему сразу. Истечение окна просто очищает состояние распознавателя.
-- Ввод других клавиш, долгий Shift или смена контекста отменяют незавершённый жест.
+- Selected from the Fix and Immediate Cancel button menu: Double Shift (default), F12, F18, Ctrl + Shift + Space, Ctrl + Shift + F12. The setting is stored locally. When selecting a separate key or combination, the system observer intercepts only the selected combination.
+- The offered window for the second short press is 250 ms.
+- The normal Shift goes straight into the system. Exhaustion of the window simply cleanses the state of the recognizer.
+- Entering other keys, a long Shift or changing context cancels an unfinished gesture.
 
-## 6. Первый спринт
+## 6. First sprint
 
-| Порядок | Задача | Результат |
+| All right | Responsibility | Result |
 |---|---|---|
-| 1 | Подготовка Xcode | Выбраны инструменты и SDK, debug-приложение arm64 запускается. |
-| 2 | Создание постоянной идентичности приложения | Bundle ID, согласованный способ отладочной подписи, повторные сборки с той же идентичностью. |
-| 3 | Минимальное меню и разрешения | Статус источника, доступность ввода, выход. |
-| 4 | Получение и перевод событий | Обе раскладки обнаруживаются и переключаются, создаются тестовые последовательности. |
-| 5 | Ручная конвертация/отмена | Работает произвольный поддерживаемый EN/RU токен с Double Shift, без языкового словаря. |
-| 6 | Интеграционные проверки | TextEdit, Chrome, Google Docs, Telegram, защищённый ввод, автодополнение и смена фокуса. |
-| 7 | Отчёт и решение о переходе | Зафиксированы результаты, задержки, отказы и подтверждённые типы полей; уточнён план 0.2. |
+| 1 | Preparation of Xcode | Selected tools and SDK, debug application arm64 starts. |
+| 2 | Creating a permanent application identity | Bundle ID, a consistent way of debugging signatures, rebuilds with the same identity. |
+| 3 | Minimum menu and permissions | Source status, input availability, output. |
+| 4 | Receipt and translation of events | Both layouts are detected and switched, test sequences are created. |
+| 5 | Manual conversion/undo | An arbitrary EN/RU-supported token with Double Shift works, without a language dictionary. |
+| 6 | Integration audits | TextEdit, Chrome, Google Docs, Telegram, secure input, auto-addition and change of focus. |
+| 7 | Report and decision on transition | Results, delays, failures and confirmed field types are recorded; plan 0.2 is specified. |
 
-Предварительный горизонт — около недели на подготовленной среде. Это ориентир для проверки технического риска; сроки последующих версий уточняются после прототипа.
+Preliminary horizon - about a week on the prepared environment. This is a reference point for technical risk testing; the timing of subsequent versions is specified after the prototype.
 
-Для локального прототипа доступен бесплатный Apple Developer account. С первого дня используется постоянный bundle ID и стабильная схема подписи. Для публичного релиза 1.0 потребуется Developer ID и нотарификация, членство Apple Developer Program стоит 99 USD в год (локальная цена может отличаться). [Подпись и идентичность](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements), [Apple Developer enrollment](https://developer.apple.com/help/account/membership/program-enrollment).
+A free Apple Developer account is available for the local prototype. From day one, a permanent bundle ID and a stable signature scheme are used. A 1.0 public release requires Developer ID and notarization, and an Apple Developer Program membership costs $99 per year (local pricing may vary). [Signature and identity](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements), [Apple Developer enrollment](https://developer.apple.com/help/account/membership/program-enrollment).
 
-## 7. Значимые тест-кейсы
+## 7. Meaningful test cases
 
-| ID | Проверка | Ожидаемый результат |
+| ID | Verification | Expected output |
 |---|---|---|
-| P01 | EN `ghbdtn` → Double Shift | `привет`, системная раскладка RU. |
-| P02 | RU `руддщ` → Double Shift | `hello`, системная раскладка EN. |
-| P03 | Другое слово и разные варианты регистра | Преобразование по фактическим физическим клавишам, регистр сохранён. |
-| P04 | Немедленный Double Shift после исправления | Исходный текст и источник восстановлены. |
-| P05 | Одиночный Shift и Shift+буква | Не запускают конвертацию; обычный ввод не задерживается. |
-| P06 | Слово после другого текста и пробел после слова | Изменён только допустимый диапазон, соседний текст и пробел сохранены. |
-| P07 | Backspace перед ручной командой | Неповреждённый актуальный токен либо безопасное воздержание. |
-| P08 | Перемещение курсора, вставка, выделение | Устаревший токен сбрасывается. |
-| P09 | Смена приложения или быстрый следующий ввод | Исправление старого контекста не применяется в новом поле. |
-| P10 | Автодополнение адресной строки Chrome | Backspace не должен удалять чужой текст; при сомнении операция пропускается. |
-| P11 | Недоступное или защищённое поле | Нет обработки и сохранения вводимого слова. |
-| P12 | Отзыв разрешения, отключение event tap | Обычная клавиатура работает, состояние объясняется в меню. |
-| P13 | Пересборка с той же подписью | Проверяется сохранение системной идентичности и разрешений. |
-| P14 | Работа без интернета | Все функции прототипа остаются доступны. |
-| P15 | Наблюдение сети и диагностики | Отсутствуют исходящие запросы, слова не сохраняются в логах и на диске. |
+| P01 | EN `ghbdtn` → Double Shift | `привет`, system layout RU. |
+| P02 | RU `руддщ` → Double Shift | `hello`, English layout. |
+| P03 | Other words with mixed capitalization | Convert to actual physical keys, case preserved. |
+| P04 | Immediate Double Shift after fix | Both text and input source are restored. |
+| P05 | Single Shift and Shift+letter | Do not start the conversion; normal input is not delayed. |
+| P06 | A word after another text and a space after the word | Only the permissible range has been changed, the adjacent text and space have been saved. |
+| P07 | Backspace in front of manual command | Use the current token or skip the edit safely. |
+| P08 | Moving the cursor, inserting, highlighting | The outdated token is reset. |
+| P09 | Change the application or fast next input | Correction of the old context does not apply in the new field. |
+| P10 | Auto-addition of the Chrome address bar | Backspace should not delete someone else's text; in case of doubt, the operation is skipped. |
+| P11 | Inaccessible or protected field | There is no processing or saving of the input word. |
+| P12 | Withdrawal of permission, deactivation of event tap | The usual keyboard works, the condition is explained in the menu. |
+| P13 | Re-build with the same signature | Systemic identity and permissions are checked. |
+| P14 | Working without the Internet | All prototype functions remain available. |
+| P15 | Network surveillance and diagnostics | There are no outgoing requests, words are not saved in logs and on disk. |
 
-### Матрица среды
+### Wednesday matrix
 
-| Приложение/поле | EN → RU | RU → EN | Отмена | Соседний текст/фокус | Статус |
+| Annex/field | EN → RU | RU → EN | Undo | Neighbouring text/focus | Status |
 |---|---|---|---|---|---|
-| TextEdit | — | — | — | — | Предстоит |
-| Chrome input / textarea | — | — | — | — | Предстоит |
-| Chrome адресная строка | — | — | — | — | Предстоит, включая автодополнение |
-| Google Docs | — | — | — | — | Предстоит |
-| Telegram | — | — | — | — | Предстоит |
+| TextEdit | — | — | — | — | Pending |
+| Chrome input / textarea | — | — | — | — | Pending |
+| Chrome address bar | — | — | — | — | Upcoming, including auto-completion |
+| Google Docs | — | — | — | — | Pending |
+| Telegram | — | — | — | — | Pending |
 
-Стартовая машина — текущая macOS на Apple Silicon после установки Xcode. Для последующих версий в полной матрице используются macOS 15.x, 26.x и 27.x. Фактические версии и доступность тестовых машин фиксируются в отчёте.
+Starter is the current macOS on Apple Silicon after installing Xcode. For later versions, macOS 15.x, 26.x and 27.x are used in the full matrix. Actual versions and availability of test machines are recorded in the report.
 
-## 8. Критерий перехода к 0.2
+## 8. Criteria for transition to 0.2
 
-В TextEdit, Chrome (обычные текстовые поля), Google Docs и Telegram проверена хотя бы одна безопасная стратегия преобразования в обе стороны и немедленной отмены, без потери соседних символов и конфликтов с обычным вводом. Если конкретный тип поля не поддерживается, это фиксируется в отчёте. Затем принимается решение о продолжении, корректировке исполнителя или ограничении заявленной совместимости.
+TextEdit, Chrome (regular text fields), Google Docs, and Telegram have tested at least one secure strategy for converting both ways and immediately cancelling, without losing neighboring characters and conflicts with conventional input. If a particular type of field is not supported, it is recorded in the report. Then a decision is made to continue, adjust the executor or limit the declared compatibility.
 
-До завершения этой проверки не начинается разработка автоисправления на полномасштабных моделях. После 0.1 в версии 0.2 используются обычные структуры Swift, частотные списки EN/RU, простые пороги и измерение ложных срабатываний. Данные и формат выбираются по результатам эксперимента с моделью.
+Until this test is completed, the development of self-correction on full-scale models does not begin. After 0.1, version 0.2 uses regular Swift structures, EN/RU frequency lists, simple thresholds, and false positive measurements. The data and format are selected based on the results of the model experiment.

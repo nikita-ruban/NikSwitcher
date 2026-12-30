@@ -1,73 +1,43 @@
 # NikSwitcher
 
-Минималистичный, автономный переключатель клавиатурных раскладок для macOS на Apple Silicon.
+NikSwitcher is an open-source menu bar utility for Apple Silicon Macs. It corrects words typed with the wrong keyboard layout and switches the input source for the next word. Processing stays on your Mac.
 
-## Состояние разработки
+**This branch contains the 0.1 manual prototype.** It supports English and Russian with immediate undo. The [development branch](https://github.com/nikita-ruban/NikSwitcher/tree/development/0.2) adds automatic correction and a settings window. This repository contains development builds. Editor compatibility is still being tested.
 
-**0.1.0 — системный прототип.** Приложение с ручным исправлением EN ↔ RU, немедленной отменой и распознаванием Double Shift. В сборку включены пассивный системный наблюдатель клавиатуры, временный буфер физических клавиш, проверка AX-контекста, исполнитель замены и переключение текущего источника. Ручное исправление и немедленная отмена подтверждены в TextEdit; проверка остальных редакторов продолжается. Следующий этап — автоматическое исправление 0.2.
+The menu lets you replace Double Shift with F12, F18, Control + Shift + Space or Control + Shift + F12. The same shortcut undoes a correction.
 
-- Swift 6, AppKit, Carbon/HIToolbox, Core Graphics.
-- Целевой минимум macOS 15, архитектура arm64.
-- Bundle ID `com.nikitaruban.nikswitcher`.
-- Локальные зависимости через Swift Package Manager, автономная работа.
+## Keyboard permissions
 
-## Запуск в Xcode
+Run the app and click its menu bar icon. In **System Settings → Privacy & Security**, enable NikSwitcher under **Accessibility** to verify and edit text and **Input Monitoring** to detect keystrokes. Return to the app and check Diagnostics. Restart if macOS asks. You can pause monitoring from the menu.
 
-1. Завершить установку компонентов Xcode и открыть `NikSwitcher.xcodeproj`.
-2. Выбрать схему **NikSwitcher** и устройство **My Mac**.
-3. Выполнить Run (`⌘R`). Значок N появится в строке меню. Нажатие открывает состояние текущей раскладки и разрешений.
-4. Установить системные источники U.S. (или ABC) и Russian (или Russian – PC). Другие системные раскладки можно оставить включёнными. При выборе Ukrainian индикатор показывает UK, а исправление EN/RU не перехватывает сочетание. В подменю **Диагностика → Проверить EN ↔ RU** можно проверить отображение фиксированной физической последовательности без изменения чужого текста.
-5. В меню NikSwitcher проверить общее состояние. При необходимости открыть **Настроить разрешения…** и предоставить Accessibility и Input Monitoring. Остальные сведения доступны в подменю **Диагностика**. При наличии доступов мониторинг запускается автоматически; его также можно включить через команду **Включить**.
-6. В меню NikSwitcher → **Клавиша исправления** выбрать Double Shift (по умолчанию), F12, F18, Ctrl + Shift + Space или Ctrl + Shift + F12. Выбор сохраняется между запусками; повторное нажатие выбранного сочетания сразу после исправления отменяет его.
-7. Открыть новый текстовый документ, выбрать EN, ввести `ghbdtn` и нажать выбранное сочетание. Проверить `привет`, источник RU и немедленную отмену тем же жестом. Если слово отсутствует, двойной Shift меняет источник только в проверенном доступном поле. Использовать **Приостановить** для остановки наблюдения. Допускается только один запущенный экземпляр NikSwitcher.
+## Try a correction
 
-Сейчас настроена локальная ad-hoc-подпись для возможности сборки без платного аккаунта. До интеграции с глобальным вводом нужно выбрать команду разработчика и стабильный сертификат Apple Development в Signing & Capabilities; смена идентичности может потребовать заново выдать системные разрешения. Публичный Developer ID и нотарификация относятся к релизу.
+1. Enable English and Russian input sources in macOS. Open a blank TextEdit document and choose English.
+2. Type `ghbdtn` using the keyboard. Tap Shift twice without pressing another key. The word should become `привет` and the input source should switch to Russian.
+3. Repeat the shortcut immediately to restore the original word and English layout. Try `руддщ` with Russian active to get `hello`.
 
-## Сборка из терминала
+Use a scratch document. Some editors do not expose enough text or selection information for a safe replacement. Secure fields and unverified edits are skipped.
+
+## Build and test
+
+Use macOS 15 or later, Apple Silicon and Xcode with Swift 6. Open `NikSwitcher.xcodeproj` and select the NikSwitcher scheme, or build from the repository root.
 
 ```sh
 xcodebuild -project NikSwitcher.xcodeproj -scheme NikSwitcher \
   -configuration Debug -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath .build-cache/Xcode build
-```
-
-Сборка находится в `.build-cache/Xcode/Build/Products/Debug/NikSwitcher.app`.
-
-## Тестирование ядра
-
-```sh
 swift test --package-path Packages/NikSwitcherCore
 ```
 
-Тесты проверяют конвертацию физических клавиш, распознавание Double Shift и границы временного буфера без системных привилегий.
+The Debug app is in `.build-cache/Xcode/Build/Products/Debug/NikSwitcher.app`. Core tests do not require keyboard access. For integration tests, use one consistently signed installation. Changing its signature or running a different copy can cause macOS to request access again.
 
-## Структура
+## Project guide
 
-- `App/` — жизненный цикл, строка меню, состояние, фирменные ресурсы.
-- `MacIntegration/` — системные источники, перевод физических клавиш и проверка разрешений.
-- `Packages/NikSwitcherCore/` — независимое ядро и тесты.
-- `Design/` — дизайн и фирменные материалы FigCraft.
+- [Product goals](PRODUCT_SPEC.md) and [technical design](TECHNICAL_PLAN.md) describe the proposed 1.0 release.
+- [Comparative research](RESEARCH.md) covers Punto Switcher and Caramba Switcher.
+- [Manual correction plan](PROTOTYPE_0.1.md), [early test results](PROTOTYPE_TEST_REPORT.md) and [automatic correction plan](PROTOTYPE_0.2.md) trace the first two milestones.
+- AppKit manages the menu bar in `App/`. System integration lives in `MacIntegration/`. The standalone Swift package in `Packages/NikSwitcherCore/` contains the input logic and tests.
 
-## Проверка прототипа в приложениях
+## License
 
-Проверяем пустые тестовые документы и поля, избегая редактирования рабочих документов. Основной сценарий: EN `ghbdtn` → RU `привет` по Double Shift, после чего второй Double Shift восстанавливает исходное слово и EN. Дополнительно проверяем `руддщ` → `hello`, регистр, разделитель, Backspace, фокус, выделение и обычный Shift.
-
-Исполнитель использует подтверждённое выделение диапазона (AX либо синтетический Shift-Left) и Unicode-вставку в исходный процесс. При отсутствии права на эмуляцию ввода или подтверждённом сохранении исходного выделения используется прямая замена AXSelectedText. После операции проверяются текст и позиция курсора. Это сокращает риск потери слова при частичном отказе последовательных Backspace. Если физический буфер оказался недоступен, явная команда исправления может восстановить преобразование по ограниченному видимому слову непосредственно перед курсором. Можно также явно выделить одно слово для ручного исправления. Если принадлежность текста, позиция или выделенный диапазон не подтверждаются, коррекция пропускается. Некоторые редакторы могут ограничивать AX-доступ к тексту, в частности Google Docs. У каждого кандидата на поддержку нужен реальный тест.
-
-[Отчёт о проверке 0.1](PROTOTYPE_TEST_REPORT.md)
-
-## Лицензия
-
-Исходный код распространяется по [Apache License 2.0](LICENSE).
-
-## Документация проекта
-
-- [План прототипа 0.1](PROTOTYPE_0.1.md)
-- [План автоматического исправления 0.2](PROTOTYPE_0.2.md)
-- [Продуктовая спецификация 1.0](PRODUCT_SPEC.md)
-- [Технический план](TECHNICAL_PLAN.md)
-- [Исследование](RESEARCH.md)
-
-## Проверка текущей базовой сборки
-
-На 28.12.2026: macOS 26.7.5, Xcode 27.3 (27C47), Swift 6.4.4. Debug-сборка arm64 завершилась успешно, локальная подпись приложения проходит `codesign --verify`, девять тестов InputCore прошли без ошибок. Интеграционное тестирование требует разрешений macOS и запуска пользовательской сессии.
+Source code is licensed under the [Apache License 2.0](LICENSE).
