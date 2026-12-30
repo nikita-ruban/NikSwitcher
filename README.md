@@ -6,7 +6,7 @@
 
 You meant to type **привет** but got **ghbdtn**. NikSwitcher can recover the word from the keys you pressed and switch the layout for your next word. If you meant to keep the original, repeat the correction shortcut immediately.
 
-[Browse the source](#build-and-test) · [Read the design](PRODUCT_SPEC.md) · [Report an issue](https://github.com/nikita-ruban/NikSwitcher/issues)
+[Visit the product page](https://nikitaruban.com/nikswitcher/) · [Build from source](#build-and-test) · [Read the design](PRODUCT_SPEC.md) · [Report an issue](https://github.com/nikita-ruban/NikSwitcher/issues)
 
 ## A look at 1.0
 
