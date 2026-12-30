@@ -2,21 +2,19 @@
 
 # NikSwitcher
 
-**Free, open-source keyboard layout correction for macOS.** NikSwitcher runs entirely offline. Your typing stays on your Mac. No telemetry, no account, no subscription.
+I built NikSwitcher to fix words I type with the wrong keyboard layout on my Mac. It’s a free, open-source menu bar app that works offline and keeps what you type on your Mac.
 
 [Product page](https://nikitaruban.com/nikswitcher/) · [Build from source](#build-and-test) · [Report an issue](https://github.com/nikita-ruban/NikSwitcher/issues)
 
-## Why a performance marketer built a Mac app
+## Why I built it
 
-I’m [Nikita Ruban](https://nikitaruban.com/), a performance marketer. I often switch languages in the middle of a message about Google Ads. My keyboard doesn’t always keep up. I’d finish a word, look up and have to type it all over again.
+I’m [Nikita Ruban](https://nikitaruban.com/), a performance marketer based in Prague. I often switch languages halfway through a message, especially when I’m talking about Google Ads. By the time I spotted the first word in the wrong alphabet, I’d usually typed another three.
 
-I tried several layout switchers and noticed network traffic to remote servers. I couldn’t tell what was being sent. For an app with keyboard access, I wanted a simpler answer. It should work with the network disconnected.
+I wanted a switcher I could leave running without wondering where my keystrokes went. I used AI to help me write Swift and work through the awkward cases, like what happens if I keep typing while the app fixes the previous word. That’s also why undo restores both the text and the keyboard layout.
 
-I’d already built [six free browser tools](https://nikitaruban.com/tools/) for tasks like planning ad spend and sizing A/B tests. This time I used AI to help me write Swift, test the app and track down bugs in real editors. My test for a useful undo was simple. One shortcut had to restore both the word and the keyboard layout.
+I use NikSwitcher on my own Mac now. The part I like most is how rarely I have to think about it. I’ve shared the source so you can see how the app works and adapt it to the way you type.
 
-**AI helped me build NikSwitcher.** The app itself uses local dictionaries and keyboard maps. It doesn’t send your words to an AI service.
-
-## Meet NikSwitcher 1.0
+## How it works
 
 **Фрщо → Ahoj**. Those are the same four keys on Ukrainian and Czech keyboards. With automatic correction enabled, pressing Space lets NikSwitcher check the word and switch the layout for the next one. If the spelling is ambiguous, it can leave the word alone.
 
@@ -46,9 +44,9 @@ Open Quick start again from Settings to review access. Editor support varies. Tr
 
 </details>
 
-## Availability
+## Source versions
 
-NikSwitcher 1.0 is a release candidate for Apple Silicon Macs running macOS 15 or later. The screenshots show that candidate with example settings. A public installer is not available yet.
+The screenshots show NikSwitcher 1.0 on Apple Silicon with example settings. This repository provides source code for building locally.
 
 This branch currently contains **0.1** (manual correction). The [development branch](https://github.com/nikita-ruban/NikSwitcher/tree/development/0.2) tracks earlier public builds. The four-language features above belong to 1.0.
 
