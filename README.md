@@ -1,53 +1,54 @@
-![NikSwitcher — keyboard layout correction for macOS by Nikita Ruban](Design/Release/nik-cover.png)
+![NikSwitcher for macOS. Free, open source and fully offline. Фрщо → Ahoj](Design/Release/nik-cover.png)
 
 # NikSwitcher
 
-**A native macOS app by [Nikita Ruban](https://nikitaruban.com/)** · Apple Silicon · macOS 15+ · Open source
+**Free, open-source keyboard layout correction for macOS.** NikSwitcher runs entirely offline. Your typing stays on your Mac. No telemetry, no account, no subscription.
 
-You meant to type **привет** but got **ghbdtn**. NikSwitcher can recover the word from the keys you pressed and switch the layout for your next word. If you meant to keep the original, repeat the correction shortcut immediately.
+[Product page](https://nikitaruban.com/nikswitcher/) · [Build from source](#build-and-test) · [Report an issue](https://github.com/nikita-ruban/NikSwitcher/issues)
 
-[Visit the product page](https://nikitaruban.com/nikswitcher/) · [Build from source](#build-and-test) · [Read the design](PRODUCT_SPEC.md) · [Report an issue](https://github.com/nikita-ruban/NikSwitcher/issues)
+## Why I built it
 
-## A look at 1.0
+I kept getting halfway through a sentence before noticing I was typing in the wrong layout. I tried several switchers. They solved the typing problem, but I kept seeing data sent to remote servers, sometimes in countries where I wasn’t comfortable having my data processed.
 
-The release candidate runs locally. A public installer is pending Developer ID signing, notarization and clean-install testing. The images below show the candidate with sample preferences.
+I wanted a keyboard utility I could use with the network disconnected and whose code anyone could inspect. That’s why I built NikSwitcher.
 
-![General settings with automatic correction, Double Shift and Control + Shift](Design/Release/settings.png)
+— [Nikita Ruban](https://nikitaruban.com/)
 
-| While you type | What happens |
+## Meet NikSwitcher 1.0
+
+**Фрщо → Ahoj**. Those are the same four keys on Ukrainian and Czech keyboards. With automatic correction enabled, pressing Space lets NikSwitcher check the word and switch the layout for the next one. If the spelling is ambiguous, it can leave the word alone.
+
+Choose **any pair** of **English, Czech, Ukrainian and Russian**, or enable more than two. Only your selected languages take part in correction and switching. You can set the interface language separately. I plan to add more languages.
+
+![NikSwitcher General settings showing automatic correction and keyboard shortcuts](Design/Release/settings.png)
+
+| Action | How it works |
 | --- | --- |
-| Finish a word with a space | Automatic mode checks the word against your selected layouts. Ambiguous words can be left alone. |
-| Tap Shift twice | Correct the last word or immediately undo a correction. Choose a different shortcut in Settings. |
-| Press Control + Shift | Cycle through primary languages when this optional shortcut is enabled. |
+| Correct a word | Tap Shift twice or set a different shortcut, such as Tab. |
+| Undo a correction | Repeat the shortcut immediately to restore the previous text and layout. |
+| Switch layouts | Enable Control + Shift to cycle through your chosen languages. |
 
-The candidate supports English, Russian, Ukrainian and experimental Czech input. Choose the interface language independently. The app uses local dictionaries, with no account, subscription or telemetry.
+## Privacy built into the app
+
+- **Fully offline.** The app checks words against dictionaries bundled on your Mac. It doesn’t send keystrokes or text to a server.
+- **No telemetry.** No tracking, analytics or usage reports. No account or subscription.
+- **No typing history.** A short-lived buffer in memory supports correction and undo. You can pause monitoring from the menu bar.
+- **You decide what to allow.** Input Monitoring detects keystrokes. Accessibility checks the active field and lets NikSwitcher replace text. Protected fields are skipped.
 
 <details>
-<summary>First launch and privacy</summary>
+<summary>Quick start and macOS permissions</summary>
 
-![Quick start in dark mode with sample permission states](Design/Release/welcome.png)
+![Quick start showing the Ahoj example and macOS permission checklist](Design/Release/welcome.png)
 
-Quick start explains macOS permissions and can be reopened in Settings. Input Monitoring detects keystrokes. Accessibility checks the active field and edits text. The app skips protected fields and edits it cannot verify. Editor support varies. Test in a scratch document before relying on correction in a new editor.
+Open Quick start again from Settings to review access. Editor support varies. Try a scratch document before relying on correction in a new editor.
 
 </details>
 
-## Source availability
+## Availability
 
-**This branch contains the 0.1 manual prototype.** It supports English and Russian with immediate undo. The [development branch](https://github.com/nikita-ruban/NikSwitcher/tree/development/0.2) adds automatic correction and a settings window. This repository contains development builds. Editor compatibility is still being tested.
+NikSwitcher 1.0 is a release candidate for Apple Silicon Macs running macOS 15 or later. The screenshots show that candidate with example settings. A public installer is not available yet.
 
-The menu lets you replace Double Shift with F12, F18, Control + Shift + Space or Control + Shift + F12. The same shortcut undoes a correction.
-
-## Keyboard permissions
-
-Run the app and click its menu bar icon. In **System Settings → Privacy & Security**, enable NikSwitcher under **Accessibility** to verify and edit text and **Input Monitoring** to detect keystrokes. Return to the app and check Diagnostics. Restart if macOS asks. You can pause monitoring from the menu.
-
-## Try a correction
-
-1. Enable English and Russian input sources in macOS. Open a blank TextEdit document and choose English.
-2. Type `ghbdtn` using the keyboard. Tap Shift twice without pressing another key. The word should become `привет` and the input source should switch to Russian.
-3. Repeat the shortcut immediately to restore the original word and English layout. Try `руддщ` with Russian active to get `hello`.
-
-Use a scratch document. Some editors do not expose enough text or selection information for a safe replacement. Secure fields and unverified edits are skipped.
+This branch currently contains **0.1** (manual correction). The [development branch](https://github.com/nikita-ruban/NikSwitcher/tree/development/0.2) tracks earlier public builds. The four-language features above belong to 1.0.
 
 ## Build and test
 
