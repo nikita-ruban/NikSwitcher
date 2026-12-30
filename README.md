@@ -6,13 +6,15 @@
 
 [Product page](https://nikitaruban.com/nikswitcher/) · [Build from source](#build-and-test) · [Report an issue](https://github.com/nikita-ruban/NikSwitcher/issues)
 
-## Why I built it
+## Why a performance marketer built a Mac app
 
-I kept getting halfway through a sentence before noticing I was typing in the wrong layout. I tried several switchers. They solved the typing problem, but I kept seeing data sent to remote servers, sometimes in countries where I wasn’t comfortable having my data processed.
+I’m [Nikita Ruban](https://nikitaruban.com/), a performance marketer. I often switch languages in the middle of a message about Google Ads. My keyboard doesn’t always keep up. I’d finish a word, look up and have to type it all over again.
 
-I wanted a keyboard utility I could use with the network disconnected and whose code anyone could inspect. That’s why I built NikSwitcher.
+I tried several layout switchers and noticed network traffic to remote servers. I couldn’t tell what was being sent. For an app with keyboard access, I wanted a simpler answer. It should work with the network disconnected.
 
-— [Nikita Ruban](https://nikitaruban.com/)
+I’d already built [six free browser tools](https://nikitaruban.com/tools/) for tasks like planning ad spend and sizing A/B tests. This time I used AI to help me write Swift, test the app and track down bugs in real editors. My test for a useful undo was simple. One shortcut had to restore both the word and the keyboard layout.
+
+**AI helped me build NikSwitcher.** The app itself uses local dictionaries and keyboard maps. It doesn’t send your words to an AI service.
 
 ## Meet NikSwitcher 1.0
 
