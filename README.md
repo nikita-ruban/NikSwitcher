@@ -1,6 +1,37 @@
+![NikSwitcher — keyboard layout correction for macOS by Nikita Ruban](Design/Release/nik-cover.png)
+
 # NikSwitcher
 
-NikSwitcher is an open-source menu bar utility for Apple Silicon Macs. It corrects words typed with the wrong keyboard layout and switches the input source for the next word. Processing stays on your Mac.
+**A native macOS app by [Nikita Ruban](https://nikitaruban.com/)** · Apple Silicon · macOS 15+ · Open source
+
+You meant to type **привет** but got **ghbdtn**. NikSwitcher can recover the word from the keys you pressed and switch the layout for your next word. If you meant to keep the original, repeat the correction shortcut immediately.
+
+[Browse the source](#build-and-test) · [Read the design](PRODUCT_SPEC.md) · [Report an issue](https://github.com/nikita-ruban/NikSwitcher/issues)
+
+## A look at 1.0
+
+The release candidate runs locally. A public installer is pending Developer ID signing, notarization and clean-install testing. The images below show the candidate with sample preferences.
+
+![General settings with automatic correction, Double Shift and Control + Shift](Design/Release/settings.png)
+
+| While you type | What happens |
+| --- | --- |
+| Finish a word with a space | Automatic mode checks the word against your selected layouts. Ambiguous words can be left alone. |
+| Tap Shift twice | Correct the last word or immediately undo a correction. Choose a different shortcut in Settings. |
+| Press Control + Shift | Cycle through primary languages when this optional shortcut is enabled. |
+
+The candidate supports English, Russian, Ukrainian and experimental Czech input. Choose the interface language independently. The app uses local dictionaries, with no account, subscription or telemetry.
+
+<details>
+<summary>First launch and privacy</summary>
+
+![Quick start in dark mode with sample permission states](Design/Release/welcome.png)
+
+Quick start explains macOS permissions and can be reopened in Settings. Input Monitoring detects keystrokes. Accessibility checks the active field and edits text. The app skips protected fields and edits it cannot verify. Editor support varies. Test in a scratch document before relying on correction in a new editor.
+
+</details>
+
+## Source availability
 
 **This branch contains the 0.1 manual prototype.** It supports English and Russian with immediate undo. The [development branch](https://github.com/nikita-ruban/NikSwitcher/tree/development/0.2) adds automatic correction and a settings window. This repository contains development builds. Editor compatibility is still being tested.
 
